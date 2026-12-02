@@ -31,6 +31,7 @@ CAPE_NAME_MAP: dict[str, str] = {
     "Builder": "建造者披风",
     "Crafter": "工匠披风",
     "Moonlight Trail": "月光小径披风",
+    "Snow Golem": "雪傀儡披风",
     "Scrolls Champion": "Scrolls 冠军披风",
     "Mojang": "Mojang 披风",
     "Aurora": "极光披风",
