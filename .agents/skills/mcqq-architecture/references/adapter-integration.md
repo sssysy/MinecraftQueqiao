@@ -55,6 +55,6 @@ from MCAdapter.api import QueqiaoApiError, api
 - **禁止**订阅 `user_join_group` / `user_exit_group` 来接收 MC 玩家进退服事件，防止与 QQ 群事件混用。
 - **QQ → MC 转发**：同样基于 `ev.bot_id` 区分来源群聊，发往绑定目标服务器时先 `import_api("MCAdapter")` 判空再调 `api.broadcast`（或标准 `target_send`）。
 
-## 4. `mcqq_status` 上报
+## 4. `mc_status` 上报
 
 - 「连接服务器」统计改为在 `import_api("MCAdapter") is not None` 时查询 `api.list_servers()` 中 `connected == True` 的数量；未安装 `MCAdapter` 时返回 `0`（不报错、不阻断插件启动）。
