@@ -4,15 +4,14 @@
   <a href="https://github.com/Genshin-bots/gsuid_core"><img src="ICON.png" height="256" alt="MinecraftQueqiao"></a>
 </p>
 <h1 align="center">MinecraftQueqiao</h1>
-<h4 align="center">基于 gsuid_core 和鹊桥的 Minecraft 群服互联插件</h4>
+<h4 align="center">基于 gsuid_core 的多功能我的世界 Minecraft 插件</h4>
 <p align="center">
   <a href="https://www.python.org/" target="_blank"><img src="https://img.shields.io/badge/Python-3.12+-blue" alt="Python 3.12+"></a>
   <a href="https://github.com/Genshin-bots/gsuid_core" target="_blank"><img src="https://img.shields.io/badge/gsuid_core-0.10.7+-orange" alt="gsuid_core 0.10.7+"></a>
     <a href="https://queqiao-docs.pages.dev/" target="_blank"><img src="https://img.shields.io/badge/鹊桥Queqiao-0.4.1+-yellow" alt="鹊桥Queqiao 0.4.1+"></a>
 </p>
 <div align="center">
-  <a href="https://docs.sayu-bot.com/" target="_blank">安装文档 (gscore)</a> &nbsp; · &nbsp;
-  <a href="https://queqiao-docs.pages.dev/deploy/" target="_blank">安装文档 (QueQiao)</a> &nbsp; · &nbsp;
+  <a href="https://docs.sayu-bot.com/" target="_blank">安装文档</a> &nbsp; · &nbsp;
   <a href="https://github.com/Genshin-bots/gsuid_core" target="_blank">gsuid_core</a>
 </div>
 
@@ -28,80 +27,22 @@
 >
 > 🎉 基础功能已开发完毕，如有 BUG 欢迎 PR 🎉
 
-> [!CAUTION]
-> 插件 `群服互联功能` 不能开箱即用，请确保按照下方教程正确配置鹊桥模组
-> 若不使用 `群服互联功能` 可忽略。
+## 丨安装与接入教程
 
-## 丨绑定 / 使用教程
+> 本插件的**独立功能**（微软登录、披风、头像/皮肤、MC 百科、直连查服）无需适配器即可使用；
+> **群服互联、RCON、公告、标题、动作栏、私聊、定时公告与游戏内传送**等功能依赖元插件 **[MCAdapter](https://github.com/sssysy/MCAdapter)**。
+>
+> 鹊桥服务端安装、正/反向 WebSocket 连接配置、`mcqq` 服务器管理指令及常见连接问题已迁移至 **[MCAdapter README](https://github.com/sssysy/MCAdapter#readme)**，请先按该教程完成连接后再使用本插件的互联功能。
 
-#### 1. 安装鹊桥服务端
-<details>
-<summary>点击展开</summary>
-
-前往 [Modrinth](https://modrinth.com/plugin/queqiao) 或 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/queqiao) 下载并安装服务端对应的 `插件/Mod`。
-- 插件端配置文件位于 `./plugins/QueQiao/config.yml`。
-- 模组端配置文件位于 `./config/QueQiao/config.yml`。
-
-</details>
-
-#### 2. 配置鹊桥 `config.yml`（反向 WebSocket 连接）
-<details>
-<summary>点击展开</summary>
-
-```yaml
-server_name: "MyServer"        # 服务器名称（需与 Gscore 中配置的 ServerName 一致）
-access_token: "your_token"
-
-websocket_server:
-  enable: false                # 关闭
-
-websocket_client:
-  enable: true                 # 开启
-  reconnect_interval: 5
-  reconnect_max_times: 0
-  url_list:
-    - "ws://127.0.0.1:8765/minecraft/ws/MyServer"
-    # MyServer可选填
-    # 127.0.0.1:8765 应为 GsCore 可达地址
-```
-
-</details>
-
-#### 3. 启动 Minecraft 服务器
-
-#### 4. 在 Gscore 中安装本插件
+#### 1. 在 GsCore 中安装本插件
 - **方法一（推荐）**：直接对 bot 发送 `core安装插件MinecraftQueqiao`
-- **方法二**：手动安装：在插件目录下执行命令：
+- **方法二**：手动安装，在插件目录下执行命令：
 
-  ```
+  ```bash
   git clone https://github.com/sssysy/MinecraftQueqiao.git
   ```
 
-#### 5. 添加服务器
-<details>
-<summary>点击展开</summary>
-
-##### （1）通过指令绑定服务器（推荐）
-- 输入指令 `mc添加服务器` ，之后根据提示进行操作即可。
-##### （2）通过网页控制台添加服务器
-1. 访问 Gscore `网页控制台 -> 数据库管理 -> MinecraftQueqiao -> 绑定服务器 -> 新增`
-2. 填入服务器相关信息：
-
-| 配置项 | 说明 |
-| :--- | :--- |
-| **是否启用** | 是否启用该服务器连接 |
-| **ServerName** | 鹊桥配置中的 `server_name` |
-| **服务器外显名** | 聊天转发与状态查询时展示的服务器名 (可空) |
-| **服务器地址** | Minecraft 服务器直连地址 |
-| **access_token** | 鹊桥 access_token |
-| **启用 ChatImage** | 若安装了 [ChatImage](https://www.mcmod.cn/class/9111.html) MOD 可开启聊天框图片预览 |
-
-</details>
-
-#### 6. 刷新服务器端鹊桥插件
-- 在服务器控制台输入`queqiao reload`以重载服务端鹊桥
-
-#### 7. 插件配置说明
+#### 2. 插件配置说明
 <details>
 <summary>点击展开</summary>
 
@@ -110,7 +51,6 @@ websocket_client:
 | :--- | :--- |
 | **群聊显示服务器外显名** | 如：`[外显名] <sssysy> 你好` |
 | **订阅事件** | 对应事件需要鹊桥服务端开启事件上报插件才能接收到，单独开启插件端订阅事件无效 |
-| **RCON 超时时间(秒)** | 默认8秒 |
 | **群聊消息转发** | 群聊消息转发到 MC 服务器的总开关 |
 | **群聊 -> MC 消息白名单** | 触发转发到 MC 需要的前缀或正则表达式列表<br>• **普通前缀**：直接填写文本（如 `mcqq`），触发后**自动去除该前缀**<br>• **正则表达式**：以 `r:` 开头（如 `r:^#.*`），匹配后**保留原消息完整内容** |
 | **群聊 -> MC 消息黑名单** | 屏蔽转发到 MC 的前缀或正则表达式列表<br>• **仅在白名单为空时生效**，命中任一规则的消息将不会被转发到 MC<br>• 支持普通前缀与以 `r:` 开头的正则表达式 |
@@ -206,19 +146,9 @@ websocket_client:
 
 ---
 
-## 常见问题
-
-#### 1. 死亡 / 部分玩家事件是英文显示
-> 请在鹊桥服务端配置文件 `config.yml` 中开启 `enable_translation` 并按照官方教程放入翻译文件。
-
-#### 2. 群聊消息转发到游戏中有 `[鹊桥]` 等前缀
-> 请在鹊桥服务端配置文件 `config.yml` 中修改 `message_prefix` 配置。
-
-#### 3. 插件是否适配正向 Websocket 连接？
-> 反向 ws 连接适配大部分场景，暂时没有适配正向 Websocket 的计划
-
 ## 丨其他
 
+- 鹊桥接入与常见连接问题请见 [MCAdapter README](https://github.com/sssysy/MCAdapter#readme)
 - 本项目仅供学习使用，请勿用于商业用途
 - [GPL-3.0 License](LICENSE)
 - [QueQiao Wiki](https://queqiao-docs.pages.dev/)

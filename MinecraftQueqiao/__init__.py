@@ -5,4 +5,3 @@ Plugins(
     force_prefix=["mc"],
     allow_empty_prefix=False,
 )
-

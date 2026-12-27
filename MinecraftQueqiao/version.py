@@ -1,1 +1,1 @@
-MCQQVersion = "1.1.0"
+MCQQVersion = "2.0.0"

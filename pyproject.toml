@@ -1,17 +1,21 @@
 [project]
 name = "MinecraftQueqiao"
-version = "1.1.0"
-description = "我的世界鹊桥群服互联插件"
+version = "2.0.0"
+description = "多功能我的世界 Minecraft 插件，MC 账号皮肤/披风管理、群服互联等功能"
 authors = [
     {name = "sssysy", email = "sssysy@vip.qq.com"},
 ]
 dependencies = [
-    "mcstatus>=11.0.0"
+    "mcstatus>=11.0.0",
 ]
 requires-python = ">=3.12"
 readme = "README.md"
 license = {file = "LICENSE"}
 
-
 [tool.pdm]
 distribution = false
+
+[tool.gsuid]
+recommend_plugins = [
+    { id = "MCAdapter", reason = "如需群服互联功能请安装此插件，否则功能无法使用" },
+]
