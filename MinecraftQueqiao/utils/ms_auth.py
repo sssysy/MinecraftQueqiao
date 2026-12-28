@@ -9,6 +9,9 @@ import httpx
 
 from gsuid_core.logger import logger
 
+from .database.models import MCQQUserBind
+from ..mc_config.mc_config import mc_config
+
 _MS_DEVICE_CODE_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode"
 _MS_TOKEN_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
 _XBL_AUTH_URL = "https://user.auth.xboxlive.com/user/authenticate"
@@ -16,9 +19,10 @@ _XSTS_AUTH_URL = "https://xsts.auth.xboxlive.com/xsts/authorize"
 _MC_LOGIN_URL = "https://api.minecraftservices.com/authentication/login_with_xbox"
 _MC_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile"
 _SCOPE = "XboxLive.signin offline_access"
+_TOKEN_EXPIRE_BUFFER = 300
 _HTTP_TIMEOUT = 15.0
 _HTTP_HEADERS = {
-    "User-Agent": "MCQueQiao/1.1 (ms-login)",
+    "User-Agent": "MCQueQiao/2.0 (ms-login)",
     "Accept": "application/json",
 }
 
@@ -37,6 +41,13 @@ class MsTokenPayload:
     access_token: str
     refresh_token: str
     expires_in: int
+
+
+@dataclass(frozen=True)
+class TokenPayload:
+    mc_access_token: str
+    ms_refresh_token: str
+    expires_at: float
 
 
 @dataclass(frozen=True)
@@ -89,6 +100,35 @@ def dump_token_payload(profile: McProfile) -> str:
         "expires_at": int(time.time()) + profile.expires_in,
     }
     return json.dumps(payload, ensure_ascii=False)
+
+
+def parse_token_payload(raw_token: str) -> TokenPayload | None:
+    try:
+        raw = json.loads(raw_token)
+    except ValueError:
+        return None
+    if not isinstance(raw, dict):
+        return None
+
+    mc_token = _read_str(raw, "mc_access_token")
+    ms_refresh = _read_str(raw, "ms_refresh_token") or ""
+    if "expires_at" not in raw:
+        return None
+    expires_raw = raw["expires_at"]
+    if isinstance(expires_raw, bool) or not isinstance(expires_raw, (int, float)):
+        return None
+    if mc_token is None and not ms_refresh:
+        return None
+
+    return TokenPayload(
+        mc_access_token=mc_token or "",
+        ms_refresh_token=ms_refresh,
+        expires_at=float(expires_raw),
+    )
+
+
+def is_token_valid(payload: TokenPayload) -> bool:
+    return bool(payload.mc_access_token) and (payload.expires_at - time.time()) > _TOKEN_EXPIRE_BUFFER
 
 
 async def request_device_code(
@@ -382,3 +422,114 @@ async def authenticate_minecraft(
         ),
         None,
     )
+
+
+def _get_ms_client_id() -> str:
+    raw = mc_config.get_config("ms_client_id").data
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return ""
+
+
+async def refresh_ms_token(
+    client_id: str,
+    refresh_token: str,
+) -> tuple[MsTokenPayload | None, str | None]:
+    try:
+        async with _create_client() as client:
+            resp = await client.post(
+                _MS_TOKEN_URL,
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                    "client_id": client_id,
+                },
+            )
+    except httpx.HTTPError as exc:
+        logger.warning(f"[鹊桥] 刷新微软 Token 异常: {type(exc).__name__}")
+        return None, "刷新登录态失败，请稍后重试"
+
+    data = _parse_json_dict(resp)
+    if data is None:
+        logger.warning(f"[鹊桥] 刷新微软 Token 响应非 JSON: HTTP {resp.status_code}")
+        return None, "刷新登录态失败，请稍后重试"
+
+    if resp.status_code != 200:
+        err_code = _read_str(data, "error") or f"HTTP {resp.status_code}"
+        logger.warning(f"[鹊桥] 刷新微软 Token 被拒绝: {err_code}")
+        return None, "登录已失效，请重新发送 mc登录"
+
+    access_token = _read_str(data, "access_token")
+    if access_token is None:
+        logger.warning("[鹊桥] 刷新微软 Token 响应缺少 access_token")
+        return None, "登录已失效，请重新发送 mc登录"
+
+    # 微软可能轮换 refresh_token，缺失时沿用旧值
+    next_refresh = _read_str(data, "refresh_token") or refresh_token
+    return (
+        MsTokenPayload(
+            access_token=access_token,
+            refresh_token=next_refresh,
+            expires_in=max(_read_int(data, "expires_in", 3600), 1),
+        ),
+        None,
+    )
+
+
+async def ensure_mc_token(
+    client_id: str,
+    payload: TokenPayload,
+) -> tuple[str | None, TokenPayload | None, str | None]:
+    if is_token_valid(payload):
+        return payload.mc_access_token, None, None
+
+    if not payload.ms_refresh_token:
+        return None, None, "登录已失效，请重新发送 mc登录"
+
+    ms_token, err = await refresh_ms_token(client_id, payload.ms_refresh_token)
+    if err is not None or ms_token is None:
+        return None, None, err or "登录已失效，请重新发送 mc登录"
+
+    profile, err = await authenticate_minecraft(ms_token)
+    if err is not None or profile is None:
+        return None, None, err or "刷新 Minecraft 登录态失败"
+
+    updated = TokenPayload(
+        mc_access_token=profile.mc_access_token,
+        ms_refresh_token=profile.ms_refresh_token,
+        expires_at=float(int(time.time()) + profile.expires_in),
+    )
+    return profile.mc_access_token, updated, None
+
+
+async def get_user_mc_token(user_id: str) -> tuple[str | None, str | None]:
+    bind = await MCQQUserBind.get_by_user_id(user_id)
+    if bind is None or not bind.token:
+        return None, "你尚未登录微软账号，请先发送 mc登录"
+
+    payload = parse_token_payload(bind.token)
+    if payload is None:
+        return None, "登录态异常，请重新发送 mc登录"
+
+    client_id = _get_ms_client_id()
+    if not client_id:
+        return None, "未配置微软客户端 ID（ms_client_id），请联系管理员"
+
+    token, updated, err = await ensure_mc_token(client_id, payload)
+    if err is not None or token is None:
+        return None, err or "登录已失效，请重新发送 mc登录"
+
+    if updated is not None:
+        serialized = json.dumps(
+            {
+                "mc_access_token": updated.mc_access_token,
+                "ms_refresh_token": updated.ms_refresh_token,
+                "expires_at": int(updated.expires_at),
+            },
+            ensure_ascii=False,
+        )
+        saved = await MCQQUserBind.update_token(user_id, serialized)
+        if not saved:
+            logger.warning(f"[鹊桥] 续期 Token 回写失败：user={user_id}")
+
+    return token, None

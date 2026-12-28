@@ -232,6 +232,25 @@ class MCQQUserBind(BaseIDModel, table=True):
 
     @classmethod
     @with_session
+    async def update_token(
+        cls,
+        session: AsyncSession,
+        user_id: str,
+        token: str,
+    ) -> bool:
+        stmt = select(cls).where(col(cls.user_id) == user_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        rows = list(result.scalars().all())
+        if not rows:
+            return False
+
+        target = rows[0]
+        target.token = token
+        session.add(target)
+        return True
+
+    @classmethod
+    @with_session
     async def delete_by_user_id(
         cls,
         session: AsyncSession,
