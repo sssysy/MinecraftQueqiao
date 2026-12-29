@@ -251,7 +251,7 @@ def draw_my_capes_pil(
     grid_h = sum(row_heights) + _GRID_GAP_R * (rows - 1)
     wrap_h = _WRAP_PAD_T + grid_h + _WRAP_PAD_B
 
-    footer_text = "Create by GsCore & Power by MinecraftQueqiao & Auther by sssysy"
+    footer_text = "Create by GsCore & Power by MinecraftQueqiao"
     footer_lines = _wrap_text(measure, footer_text, f_footer, content_w - _FOOTER_PAD_X * 2)
     footer_h = _FOOTER_BORDER + _FOOTER_PAD_Y * 2 + int(_FS_FOOTER * 1.2) * max(1, len(footer_lines))
 
@@ -389,8 +389,6 @@ def draw_my_capes_pil(
         ("GsCore", _C_WHITE),
         (" & Power by ", _C_FOOTER),
         ("MinecraftQueqiao", _C_WHITE),
-        (" & Auther by ", _C_FOOTER),
-        ("sssysy", _C_WHITE),
     ]
     line_w = sum(_tw(draw, text, f_footer) for text, _color in parts)
     cx = (_CARD_W - line_w) // 2
