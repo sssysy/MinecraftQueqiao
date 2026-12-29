@@ -276,3 +276,742 @@ class MCQQUserBindAdmin(GsAdminModel):
         icon="fa fa-user",
     )
     model = MCQQUserBind
+
+
+@dataclass(frozen=True)
+class ServerUpsertResult:
+    status: Literal["created", "updated", "conflict"]
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class GroupBindResult:
+    status: Literal["created", "exists", "updated"]
+
+
+class MCQQServer(BaseIDModel, table=True):
+    """MC 服务器业务元数据表（不包含 WS 连接、Token 或模式配置）。"""
+
+    __table_args__ = {"extend_existing": True}
+
+    bot_id: str = Field(default="", index=True, unique=True, title="适配器BotID")
+    display_name: str = Field(default="", index=True, title="服务器名称")
+    host: str = Field(default="", title="服务器地址")
+    port: int = Field(default=25565, title="服务器端口")
+
+    @classmethod
+    @with_read_session
+    async def get_by_bot_id(
+        cls,
+        session: AsyncSession,
+        bot_id: str,
+    ) -> "MCQQServer | None":
+        stmt = select(cls).where(col(cls.bot_id) == bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    @with_read_session
+    async def get_by_display_name(
+        cls,
+        session: AsyncSession,
+        display_name: str,
+    ) -> "MCQQServer | None":
+        stmt = select(cls).where(func.lower(col(cls.display_name)) == display_name.lower()).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    @with_read_session
+    async def list_all(
+        cls,
+        session: AsyncSession,
+    ) -> "list[MCQQServer]":
+        stmt = select(cls).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_session
+    async def upsert_server(
+        cls,
+        session: AsyncSession,
+        bot_id: str,
+        display_name: str,
+        host: str = "",
+        port: int = 25565,
+    ) -> ServerUpsertResult:
+        clean_bot_id = bot_id.strip()
+        clean_name = display_name.strip()
+        if not clean_bot_id:
+            return ServerUpsertResult(status="conflict", reason="bot_id 不能为空")
+        if ":" in clean_bot_id:
+            return ServerUpsertResult(status="conflict", reason="bot_id 不能包含冒号")
+        if not clean_name:
+            return ServerUpsertResult(status="conflict", reason="服务器名称不能为空")
+
+        conflict_stmt = (
+            select(cls)
+            .where(
+                func.lower(col(cls.display_name)) == clean_name.lower(),
+                col(cls.bot_id) != clean_bot_id,
+            )
+            .order_by(col(cls.id))
+        )
+        conflict_result = await session.execute(conflict_stmt)
+        if conflict_result.scalars().first() is not None:
+            return ServerUpsertResult(status="conflict", reason="服务器名称已被其他服务器使用")
+
+        existing_stmt = select(cls).where(col(cls.bot_id) == clean_bot_id).order_by(col(cls.id))
+        existing_rows = list((await session.execute(existing_stmt)).scalars().all())
+        if existing_rows:
+            target = existing_rows[0]
+            target.display_name = clean_name
+            target.host = host
+            target.port = port
+            session.add(target)
+            for duplicate in existing_rows[1:]:
+                await session.delete(duplicate)
+            return ServerUpsertResult(status="updated")
+
+        session.add(
+            cls(
+                bot_id=clean_bot_id,
+                display_name=clean_name,
+                host=host,
+                port=port,
+            )
+        )
+        return ServerUpsertResult(status="created")
+
+    @classmethod
+    @with_session
+    async def delete_by_bot_id(
+        cls,
+        session: AsyncSession,
+        bot_id: str,
+    ) -> "MCQQServer | None":
+        stmt = select(cls).where(col(cls.bot_id) == bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return None
+
+        target = rows[0]
+        # 构造脱离会话的快照，避免提交后访问已删除 ORM 对象属性触发过期异常
+        snapshot = cls(
+            id=target.id,
+            bot_id=target.bot_id,
+            display_name=target.display_name,
+            host=target.host,
+            port=target.port,
+        )
+        for row in rows:
+            await session.delete(row)
+        return snapshot
+
+
+class MCQQBind(BaseIDModel, table=True):
+    """群聊与 MC 服务器绑定表。"""
+
+    __table_args__ = {"extend_existing": True}
+
+    group_id: str = Field(default="", index=True, title="群ID")
+    qq_bot_id: str = Field(default="", index=True, title="QQ机器人ID")
+    server_bot_id: str = Field(default="", index=True, title="服务器BotID")
+    is_default: bool = Field(default=False, title="默认服务器")
+
+    @classmethod
+    @with_read_session
+    async def get_by_group(
+        cls,
+        session: AsyncSession,
+        group_id: str,
+        qq_bot_id: str = "",
+    ) -> "list[MCQQBind]":
+        stmt = select(cls).where(col(cls.group_id) == group_id, col(cls.qq_bot_id) == qq_bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_read_session
+    async def get_default_for_group(
+        cls,
+        session: AsyncSession,
+        group_id: str,
+        qq_bot_id: str = "",
+    ) -> "MCQQBind | None":
+        stmt = (
+            select(cls)
+            .where(
+                col(cls.group_id) == group_id,
+                col(cls.qq_bot_id) == qq_bot_id,
+                col(cls.is_default).is_(True),
+            )
+            .order_by(col(cls.id))
+        )
+        result = await session.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    @with_read_session
+    async def get_groups_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> "list[MCQQBind]":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_session
+    async def bind_group(
+        cls,
+        session: AsyncSession,
+        group_id: str,
+        server_bot_id: str,
+        qq_bot_id: str = "",
+        *,
+        set_default: bool = False,
+    ) -> GroupBindResult:
+        stmt = select(cls).where(col(cls.group_id) == group_id, col(cls.qq_bot_id) == qq_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+
+        matched: list[MCQQBind] = []
+        others: list[MCQQBind] = []
+        for row in rows:
+            if row.server_bot_id == server_bot_id:
+                matched.append(row)
+            else:
+                others.append(row)
+
+        if matched:
+            target = matched[0]
+            for duplicate in matched[1:]:
+                await session.delete(duplicate)
+            if not set_default:
+                return GroupBindResult(status="exists")
+
+            changed = not target.is_default
+            target.is_default = True
+            session.add(target)
+            for other in others:
+                if other.is_default:
+                    other.is_default = False
+                    session.add(other)
+                    changed = True
+            return GroupBindResult(status="updated" if changed else "exists")
+
+        make_default = set_default or not rows
+        if make_default:
+            for other in others:
+                if other.is_default:
+                    other.is_default = False
+                    session.add(other)
+
+        session.add(
+            cls(
+                group_id=group_id,
+                qq_bot_id=qq_bot_id,
+                server_bot_id=server_bot_id,
+                is_default=make_default,
+            )
+        )
+        return GroupBindResult(status="created")
+
+    @classmethod
+    @with_session
+    async def unbind_group(
+        cls,
+        session: AsyncSession,
+        group_id: str,
+        server_bot_id: str,
+        qq_bot_id: str = "",
+    ) -> bool:
+        stmt = select(cls).where(col(cls.group_id) == group_id, col(cls.qq_bot_id) == qq_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+
+        matched: list[MCQQBind] = []
+        remaining: list[MCQQBind] = []
+        for row in rows:
+            if row.server_bot_id == server_bot_id:
+                matched.append(row)
+            else:
+                remaining.append(row)
+
+        if not matched:
+            return False
+
+        removed_default = any(row.is_default for row in matched)
+        for row in matched:
+            await session.delete(row)
+
+        if removed_default and remaining and not any(row.is_default for row in remaining):
+            remaining[0].is_default = True
+            session.add(remaining[0])
+        return True
+
+    @classmethod
+    @with_session
+    async def set_default(
+        cls,
+        session: AsyncSession,
+        group_id: str,
+        server_bot_id: str,
+        qq_bot_id: str = "",
+    ) -> bool:
+        stmt = select(cls).where(col(cls.group_id) == group_id, col(cls.qq_bot_id) == qq_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+
+        matched: list[MCQQBind] = []
+        others: list[MCQQBind] = []
+        for row in rows:
+            if row.server_bot_id == server_bot_id:
+                matched.append(row)
+            else:
+                others.append(row)
+
+        if not matched:
+            return False
+
+        target = matched[0]
+        target.is_default = True
+        session.add(target)
+        for duplicate in matched[1:]:
+            await session.delete(duplicate)
+        for other in others:
+            if other.is_default:
+                other.is_default = False
+                session.add(other)
+        return True
+
+    @classmethod
+    @with_session
+    async def delete_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> int:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return 0
+
+        affected_default_groups: set[tuple[str, str]] = set()
+        for row in rows:
+            if row.is_default:
+                affected_default_groups.add((row.group_id, row.qq_bot_id))
+            await session.delete(row)
+
+        # 若被删服务器曾为某群默认服，自动顺延最早的剩余绑定
+        for group_id, qq_bot_id in affected_default_groups:
+            rem_stmt = (
+                select(cls)
+                .where(
+                    col(cls.group_id) == group_id,
+                    col(cls.qq_bot_id) == qq_bot_id,
+                    col(cls.server_bot_id) != server_bot_id,
+                )
+                .order_by(col(cls.id))
+            )
+            remaining = list((await session.execute(rem_stmt)).scalars().all())
+            if remaining and not any(item.is_default for item in remaining):
+                remaining[0].is_default = True
+                session.add(remaining[0])
+
+        return len(rows)
+
+    @classmethod
+    @with_read_session
+    async def list_all(
+        cls,
+        session: AsyncSession,
+    ) -> "list[MCQQBind]":
+        stmt = select(cls).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+
+class MCQQRconWhitelist(BaseIDModel, table=True):
+    """RCON 权限白名单表（server_bot_id 为空表示全局白名单）。"""
+
+    __table_args__ = {"extend_existing": True}
+
+    user_id: str = Field(default="", index=True, title="用户ID")
+    server_bot_id: str = Field(default="", index=True, title="服务器BotID")
+
+    @classmethod
+    @with_session
+    async def add_user(
+        cls,
+        session: AsyncSession,
+        user_id: str,
+        server_bot_id: str = "",
+    ) -> bool:
+        stmt = (
+            select(cls)
+            .where(col(cls.user_id) == user_id, col(cls.server_bot_id) == server_bot_id)
+            .order_by(col(cls.id))
+        )
+        if (await session.execute(stmt)).scalars().first() is not None:
+            return False
+
+        session.add(cls(user_id=user_id, server_bot_id=server_bot_id))
+        return True
+
+    @classmethod
+    @with_session
+    async def remove_user(
+        cls,
+        session: AsyncSession,
+        user_id: str,
+        server_bot_id: str = "",
+    ) -> bool:
+        stmt = (
+            select(cls)
+            .where(col(cls.user_id) == user_id, col(cls.server_bot_id) == server_bot_id)
+            .order_by(col(cls.id))
+        )
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return False
+
+        for row in rows:
+            await session.delete(row)
+        return True
+
+    @classmethod
+    @with_read_session
+    async def is_whitelisted(
+        cls,
+        session: AsyncSession,
+        user_id: str,
+        server_bot_id: str = "",
+    ) -> bool:
+        if server_bot_id:
+            server_cond = or_(col(cls.server_bot_id) == "", col(cls.server_bot_id) == server_bot_id)
+        else:
+            server_cond = col(cls.server_bot_id) == ""
+        stmt = select(cls).where(col(cls.user_id) == user_id, server_cond).order_by(col(cls.id))
+        return (await session.execute(stmt)).scalars().first() is not None
+
+    @classmethod
+    @with_read_session
+    async def list_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str = "",
+    ) -> "list[MCQQRconWhitelist]":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_session
+    async def delete_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> int:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        for row in rows:
+            await session.delete(row)
+        return len(rows)
+
+    @classmethod
+    @with_read_session
+    async def list_all(
+        cls,
+        session: AsyncSession,
+    ) -> "list[MCQQRconWhitelist]":
+        stmt = select(cls).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+
+class MCQQPoll(BaseIDModel, table=True):
+    """MC 服务器定时公告表。"""
+
+    __table_args__ = {"extend_existing": True}
+
+    server_bot_id: str = Field(default="", index=True, title="服务器BotID")
+    name: str = Field(default="", index=True, title="公告名称")
+    message: str = Field(default="", title="公告内容")
+    interval_seconds: int = Field(default=3600, title="间隔秒数")
+    enabled: bool = Field(default=True, title="启用状态")
+
+    @classmethod
+    @with_read_session
+    async def get_by_server_and_name(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+    ) -> "MCQQPoll | None":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    @with_read_session
+    async def list_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> "list[MCQQPoll]":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_read_session
+    async def list_enabled(
+        cls,
+        session: AsyncSession,
+    ) -> "list[MCQQPoll]":
+        stmt = select(cls).where(col(cls.enabled).is_(True)).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_session
+    async def upsert_poll(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+        message: str,
+        interval_seconds: int = 3600,
+        enabled: bool = True,
+    ) -> Literal["created", "updated"]:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if rows:
+            target = rows[0]
+            target.message = message
+            target.interval_seconds = interval_seconds
+            target.enabled = enabled
+            session.add(target)
+            for duplicate in rows[1:]:
+                await session.delete(duplicate)
+            return "updated"
+
+        session.add(
+            cls(
+                server_bot_id=server_bot_id,
+                name=name,
+                message=message,
+                interval_seconds=interval_seconds,
+                enabled=enabled,
+            )
+        )
+        return "created"
+
+    @classmethod
+    @with_session
+    async def set_enabled(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+        enabled: bool,
+    ) -> bool:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return False
+
+        target = rows[0]
+        target.enabled = enabled
+        session.add(target)
+        for duplicate in rows[1:]:
+            await session.delete(duplicate)
+        return True
+
+    @classmethod
+    @with_session
+    async def delete_poll(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+    ) -> bool:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return False
+
+        for row in rows:
+            await session.delete(row)
+        return True
+
+    @classmethod
+    @with_session
+    async def delete_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> int:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        for row in rows:
+            await session.delete(row)
+        return len(rows)
+
+
+class MCQQWaypoint(BaseIDModel, table=True):
+    """MC 服务器传送点表。"""
+
+    __table_args__ = {"extend_existing": True}
+
+    server_bot_id: str = Field(default="", index=True, title="服务器BotID")
+    name: str = Field(default="", index=True, title="传送点名称")
+    dimension: str = Field(default="", title="维度")
+    x: float = Field(default=0.0, title="X坐标")
+    y: float = Field(default=0.0, title="Y坐标")
+    z: float = Field(default=0.0, title="Z坐标")
+    creator: str = Field(default="", title="创建者")
+
+    @classmethod
+    @with_read_session
+    async def get_by_name(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+    ) -> "MCQQWaypoint | None":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    @with_read_session
+    async def list_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> "list[MCQQWaypoint]":
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
+
+    @classmethod
+    @with_session
+    async def upsert_waypoint(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+        dimension: str,
+        x: float,
+        y: float,
+        z: float,
+        creator: str = "",
+    ) -> Literal["created", "updated"]:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if rows:
+            target = rows[0]
+            target.dimension = dimension
+            target.x = x
+            target.y = y
+            target.z = z
+            target.creator = creator
+            session.add(target)
+            for duplicate in rows[1:]:
+                await session.delete(duplicate)
+            return "updated"
+
+        session.add(
+            cls(
+                server_bot_id=server_bot_id,
+                name=name,
+                dimension=dimension,
+                x=x,
+                y=y,
+                z=z,
+                creator=creator,
+            )
+        )
+        return "created"
+
+    @classmethod
+    @with_session
+    async def delete_waypoint(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+        name: str,
+    ) -> bool:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            return False
+
+        for row in rows:
+            await session.delete(row)
+        return True
+
+    @classmethod
+    @with_session
+    async def delete_by_server(
+        cls,
+        session: AsyncSession,
+        server_bot_id: str,
+    ) -> int:
+        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
+        rows = list((await session.execute(stmt)).scalars().all())
+        for row in rows:
+            await session.delete(row)
+        return len(rows)
+
+
+@site.register_admin
+class MCQQServerAdmin(GsAdminModel):
+    pk_name = "id"
+    page_schema = PageSchema(
+        label="服务器表",
+        icon="fa fa-server",
+    )
+    model = MCQQServer
+
+
+@site.register_admin
+class MCQQBindAdmin(GsAdminModel):
+    pk_name = "id"
+    page_schema = PageSchema(
+        label="群服绑定表",
+        icon="fa fa-link",
+    )
+    model = MCQQBind
+
+
+@site.register_admin
+class MCQQRconWhitelistAdmin(GsAdminModel):
+    pk_name = "id"
+    page_schema = PageSchema(
+        label="RCON白名单表",
+        icon="fa fa-shield",
+    )
+    model = MCQQRconWhitelist
+
+
+@site.register_admin
+class MCQQPollAdmin(GsAdminModel):
+    pk_name = "id"
+    page_schema = PageSchema(
+        label="定时公告表",
+        icon="fa fa-clock-o",
+    )
+    model = MCQQPoll
+
+
+@site.register_admin
+class MCQQWaypointAdmin(GsAdminModel):
+    pk_name = "id"
+    page_schema = PageSchema(
+        label="传送点表",
+        icon="fa fa-map-marker",
+    )
+    model = MCQQWaypoint
