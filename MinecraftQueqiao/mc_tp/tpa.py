@@ -1,0 +1,90 @@
+"""纯内存 TPA 传送请求状态机（零 I/O、零 GsCore 依赖）。"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class TpaRequest:
+    server_bot_id: str
+    requester: str
+    target: str
+    created_at: float
+    expires_at: float
+
+
+class TpaManager:
+    """按 (server_bot_id, target.lower()) 索引的待处理 TPA 请求表。"""
+
+    def __init__(self) -> None:
+        self._pending: dict[tuple[str, str], TpaRequest] = {}
+
+    def create_request(
+        self,
+        server_bot_id: str,
+        requester: str,
+        target: str,
+        ttl_seconds: float,
+        *,
+        now: float | None = None,
+    ) -> tuple[TpaRequest | None, str | None]:
+        clean_server = server_bot_id.strip()
+        clean_requester = requester.strip()
+        clean_target = target.strip()
+
+        if not clean_server:
+            return None, "服务器标识不能为空"
+        if not clean_requester:
+            return None, "请求者玩家名不能为空"
+        if not clean_target:
+            return None, "目标玩家名不能为空"
+        if clean_requester.lower() == clean_target.lower():
+            return None, "不能向自己发送传送请求"
+        if isinstance(ttl_seconds, bool) or not math.isfinite(ttl_seconds) or ttl_seconds <= 0:
+            return None, "传送请求超时时间必须大于 0"
+
+        current = time.monotonic() if now is None else now
+        self.cleanup_expired(now=current)
+
+        request = TpaRequest(
+            server_bot_id=clean_server,
+            requester=clean_requester,
+            target=clean_target,
+            created_at=current,
+            expires_at=current + ttl_seconds,
+        )
+        self._pending[(clean_server, clean_target.lower())] = request
+        return request, None
+
+    def pop_pending(
+        self,
+        server_bot_id: str,
+        target: str,
+        *,
+        requester: str | None = None,
+        now: float | None = None,
+    ) -> TpaRequest | None:
+        current = time.monotonic() if now is None else now
+        key = (server_bot_id.strip(), target.strip().lower())
+        if key not in self._pending:
+            return None
+        entry = self._pending[key]
+        if entry.expires_at <= current:
+            del self._pending[key]
+            return None
+        if requester is not None and entry.requester.lower() != requester.strip().lower():
+            return None
+        return self._pending.pop(key)
+
+    def cleanup_expired(self, *, now: float | None = None) -> int:
+        current = time.monotonic() if now is None else now
+        expired_keys = [key for key, entry in self._pending.items() if entry.expires_at <= current]
+        for key in expired_keys:
+            del self._pending[key]
+        return len(expired_keys)
+
+    def clear(self) -> None:
+        self._pending.clear()
