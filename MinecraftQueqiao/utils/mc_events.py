@@ -124,6 +124,20 @@ def _opt_int(data: dict[str, object], key: str) -> int | None:
     return None
 
 
+def _opt_count(data: dict[str, object], key: str) -> int | None:
+    # 鹊桥 V2 get_status 的 server_list_ping.players 可能返回整数型 float
+    if key not in data:
+        return None
+    val = data[key]
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return val
+    if isinstance(val, float) and val.is_integer():
+        return int(val)
+    return None
+
+
 def _opt_float(data: dict[str, object], key: str) -> float | None:
     if key not in data:
         return None
@@ -363,13 +377,13 @@ def parse_server_status(raw: object) -> McServerStatusData | None:
     server_type = _opt_str(data, "server_type")
     server_version = _opt_str(data, "server_version")
 
-    online_players = _opt_int(data, "online_players")
+    online_players = _opt_count(data, "online_players")
     if online_players is None:
-        online_players = _opt_int(data, "online")
+        online_players = _opt_count(data, "online")
 
-    max_players = _opt_int(data, "max_players")
+    max_players = _opt_count(data, "max_players")
     if max_players is None:
-        max_players = _opt_int(data, "max")
+        max_players = _opt_count(data, "max")
 
     motd = _extract_component_text(data["motd"]) if "motd" in data else None
     if motd is None and "description" in data:
@@ -384,9 +398,9 @@ def parse_server_status(raw: object) -> McServerStatusData | None:
                 players = _as_str_dict(ping["players"])
                 if players is not None:
                     if online_players is None:
-                        online_players = _opt_int(players, "online")
+                        online_players = _opt_count(players, "online")
                     if max_players is None:
-                        max_players = _opt_int(players, "max")
+                        max_players = _opt_count(players, "max")
             if motd is None:
                 if "description" in ping:
                     motd = _extract_component_text(ping["description"])
