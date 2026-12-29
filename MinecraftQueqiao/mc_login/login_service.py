@@ -7,14 +7,15 @@ from gsuid_core.logger import logger
 from gsuid_core.models import Event
 
 from ..utils.ms_auth import (
+    DEFAULT_MS_CLIENT_ID,
     poll_for_ms_token,
     dump_token_payload,
     request_device_code,
     authenticate_minecraft,
 )
-from ..mc_config.mc_config import mc_config
-from ..utils.database.models import MCQQUserBind
+from ..utils.database.user_bind import MCQQUserBind
 
+_MS_LOGIN_TIMEOUT = 900
 _pending_tasks: dict[str, asyncio.Task[None]] = {}
 
 
@@ -29,25 +30,10 @@ def cancel_pending_login(user_id: str) -> bool:
     return False
 
 
-def _get_ms_client_id() -> str:
-    raw = mc_config.get_config("ms_client_id").data
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
-    return ""
-
-
-def _get_ms_login_timeout() -> int:
-    raw = mc_config.get_config("ms_login_timeout").data
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
-        return raw
-    return 900
-
-
 async def _poll_and_bind(
     bot: Bot,
     user_id: str,
     bot_id: str,
-    client_id: str,
     device_code: str,
     interval: int,
     timeout: int,
@@ -55,7 +41,7 @@ async def _poll_and_bind(
     current_task = asyncio.current_task()
     try:
         ms_token, err = await poll_for_ms_token(
-            client_id=client_id,
+            client_id=DEFAULT_MS_CLIENT_ID,
             device_code=device_code,
             interval=interval,
             timeout=timeout,
@@ -103,20 +89,14 @@ async def _poll_and_bind(
 
 async def start_device_login(bot: Bot, ev: Event) -> None:
     """发起微软设备代码登录；重复发起时取消旧任务并覆盖。"""
-    client_id = _get_ms_client_id()
-    if not client_id:
-        await bot.send("未配置微软客户端 ID（ms_client_id），请联系管理员")
-        return
-
     restarted = cancel_pending_login(ev.user_id)
-    configured_timeout = _get_ms_login_timeout()
 
-    session, err = await request_device_code(client_id)
+    session, err = await request_device_code(DEFAULT_MS_CLIENT_ID)
     if err is not None or session is None:
         await bot.send(err or "请求微软设备代码失败，请稍后重试")
         return
 
-    timeout = min(configured_timeout, session.expires_in)
+    timeout = min(_MS_LOGIN_TIMEOUT, session.expires_in)
     header = "已取消旧任务，重新发起微软登录：" if restarted else "请在浏览器打开链接并输入验证码完成登录："
     await bot.send(
         f"{header}\n"
@@ -132,7 +112,6 @@ async def start_device_login(bot: Bot, ev: Event) -> None:
             bot=bot,
             user_id=ev.user_id,
             bot_id=ev.bot_id,
-            client_id=client_id,
             device_code=session.device_code,
             interval=session.interval,
             timeout=timeout,

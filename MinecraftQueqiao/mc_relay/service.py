@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from collections.abc import Callable, Awaitable
+from dataclasses import replace, dataclass
 
+from sqlalchemy.exc import SQLAlchemyError
+
+from gsuid_core.sv import is_sv_authorized
 from gsuid_core.gss import gss
 from gsuid_core.logger import logger
-from gsuid_core.models import Event
+from gsuid_core.models import Event, format_node_preview, normalize_node_items
+from gsuid_core.trigger_index import get_trigger_index
+from gsuid_core.utils.database.models import CoreUser, CoreGroup
 
 from .formatter import (
     EVENT_SUBSCRIPTION_LABELS,
+    RelaySegment,
+    is_http_url,
     format_chat_message,
     format_join_message,
     format_quit_message,
     format_death_message,
     format_command_message,
-    format_qq_to_mc_message,
+    build_qq_to_mc_components,
     format_achievement_message,
 )
 from ..utils.mc_events import (
@@ -26,13 +32,24 @@ from ..utils.mc_events import (
     parse_player_command,
     parse_player_achievement,
 )
-from ..utils.mc_filter import is_fake_player, should_forward_message
+from ..utils.mc_filter import (
+    has_rules,
+    is_blacklisted,
+    is_fake_player,
+    match_and_trim_prefix,
+    should_forward_message,
+)
 from ..utils.user_select import get_sender_display_name
-from ..mc_config.mc_config import mc_config
-from ..utils.adapter_bridge import call_broadcast, is_server_connected
-from ..utils.database.models import MCQQBind, MCQQServer
-
-IngameCommandHandler = Callable[[str, str, str], Awaitable[bool]]
+from ..mc_config.mc_config import get_str_config, get_bool_config, get_str_list_config
+from ..utils.adapter_bridge import (
+    AdapterServerStatus,
+    call_broadcast,
+    is_known_mc_bot,
+    is_server_connected,
+    list_adapter_servers,
+    get_adapter_server_status,
+)
+from ..utils.database.group_bind import MCQQBind
 
 
 @dataclass(frozen=True)
@@ -43,7 +60,6 @@ class GroupRoute:
 
 
 _group_routes: dict[tuple[str, str], GroupRoute] = {}
-_ingame_handlers: list[IngameCommandHandler] = []
 
 
 def record_group_route(
@@ -66,36 +82,8 @@ def clear_relay_state() -> None:
     _group_routes.clear()
 
 
-def register_ingame_handler(handler: IngameCommandHandler) -> None:
-    if handler not in _ingame_handlers:
-        _ingame_handlers.append(handler)
-
-
-def clear_ingame_handlers() -> None:
-    _ingame_handlers.clear()
-
-
-def _get_bool_config(key: str, default: bool = False) -> bool:
-    raw = mc_config.get_config(key).data
-    return raw if isinstance(raw, bool) else default
-
-
-def _get_str_config(key: str, default: str = "") -> str:
-    raw = mc_config.get_config(key).data
-    return raw if isinstance(raw, str) else default
-
-
-def _get_str_list_config(key: str) -> list[str]:
-    raw = mc_config.get_config(key).data
-    if not isinstance(raw, list):
-        return []
-    return [item for item in raw if isinstance(item, str)]
-
-
-def _resolve_server_label(server: MCQQServer) -> str | None:
-    if not _get_bool_config("show_server_name", default=True):
-        return None
-    clean_name = server.display_name.strip()
+def _resolve_server_name(server: AdapterServerStatus) -> str:
+    clean_name = server.server_name.strip()
     return clean_name if clean_name else server.bot_id
 
 
@@ -127,7 +115,8 @@ async def deliver_to_bound_groups(server_bot_id: str, message: str) -> int:
     if not binds:
         return 0
 
-    mc_bot_ids = {srv.bot_id for srv in await MCQQServer.list_all() if srv.bot_id}
+    raw_servers, _ = list_adapter_servers()
+    mc_bot_ids = {srv.bot_id for srv in raw_servers} if raw_servers is not None else set()
     delivered = 0
     for bind in binds:
         target = _select_group_target(bind, mc_bot_ids)
@@ -151,41 +140,78 @@ async def deliver_to_bound_groups(server_bot_id: str, message: str) -> int:
     return delivered
 
 
+def _is_command_invocation(ev: Event) -> bool:
+    if not ev.raw_text:
+        return False
+    index = get_trigger_index()
+    stripped = ev.raw_text.strip()
+    for trigger in index.candidates(ev):
+        if trigger.type in {"message", "meta", "file"}:
+            continue
+        sv = index.owner_of(trigger)
+        if sv is None or not is_sv_authorized(sv, ev, ev.user_pm):
+            continue
+        if trigger.type not in {"command", "fullmatch", "prefix"} and stripped not in {
+            trigger.head,
+            trigger.keyword,
+        }:
+            continue
+        if trigger.check_command(ev):
+            return True
+    return False
+
+
+def _extract_mc_chat_text(ev: Event) -> str:
+    if not ev.content:
+        return ""
+    parts: list[str] = []
+    for seg in ev.content:
+        if seg.type == "text" and isinstance(seg.data, str):
+            parts.append(seg.data)
+        elif seg.type == "at" and isinstance(seg.data, str) and seg.data:
+            parts.append(f"@{seg.data}")
+    return "".join(parts).strip()
+
+
 async def handle_mc_chat(ev: Event) -> int:
     if not ev.bot_id:
         return 0
-    server = await MCQQServer.get_by_bot_id(ev.bot_id)
+    server = get_adapter_server_status(ev.bot_id)
     if server is None:
         return 0
 
-    fake_rules = _get_str_list_config("fake_player_filter")
+    fake_rules = get_str_list_config("fake_player_filter")
     if is_fake_player(ev.user_id, fake_rules):
         return 0
 
-    prefix = _get_str_config("ingame_prefix")
-    if prefix and ev.raw_text.startswith(prefix):
-        command_body = ev.raw_text[len(prefix) :]
-        for handler in tuple(_ingame_handlers):
-            if await handler(ev.bot_id, ev.user_id, command_body):
-                return 0
+    if _is_command_invocation(ev):
+        return 0
 
-    subscribed = _get_str_list_config("subscribe_events")
+    subscribed = get_str_list_config("subscribe_events")
     if "玩家聊天" not in subscribed:
         return 0
 
-    text = ev.raw_text.strip()
+    text = _extract_mc_chat_text(ev)
     if not text:
         return 0
 
-    whitelist = _get_str_list_config("mc_to_qq_whitelist")
-    blacklist = _get_str_list_config("mc_to_qq_blacklist")
-    if not should_forward_message(text, whitelist, blacklist):
+    whitelist_mode = get_bool_config("mc_to_qq_whitelist_mode", default=False)
+    filter_list = get_str_list_config("mc_to_qq_filter_list")
+    if not should_forward_message(text, filter_list, whitelist_mode=whitelist_mode):
         return 0
 
+    player_uuid = ""
+    if isinstance(ev.sender, dict) and "uuid" in ev.sender and isinstance(ev.sender["uuid"], str):
+        player_uuid = ev.sender["uuid"]
+
+    template = get_str_config("mc_to_qq_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
     message = format_chat_message(
-        ev.user_id,
-        text,
-        server_label=_resolve_server_label(server),
+        template,
+        server_name=_resolve_server_name(server),
+        server_id=server.bot_id,
+        player_name=ev.user_id,
+        player_uuid=player_uuid,
+        text=text,
     )
     return await deliver_to_bound_groups(ev.bot_id, message)
 
@@ -195,18 +221,20 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
         return 0
     label = EVENT_SUBSCRIPTION_LABELS[meta_type]
 
-    subscribed = _get_str_list_config("subscribe_events")
+    subscribed = get_str_list_config("subscribe_events")
     if label not in subscribed:
         return 0
 
     if not server_bot_id:
         return 0
-    server = await MCQQServer.get_by_bot_id(server_bot_id)
+    server = get_adapter_server_status(server_bot_id)
     if server is None:
         return 0
 
-    server_label = _resolve_server_label(server)
-    fake_rules = _get_str_list_config("fake_player_filter")
+    server_name = _resolve_server_name(server)
+    server_id = server.bot_id
+    template = get_str_config("mc_to_qq_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
+    fake_rules = get_str_list_config("fake_player_filter")
 
     if meta_type == "mc_player_join":
         parsed_join = parse_player_join(data)
@@ -215,7 +243,12 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_join.player.nickname, fake_rules):
             return 0
-        message = format_join_message(parsed_join, server_label=server_label)
+        message = format_join_message(
+            template,
+            parsed_join,
+            server_name=server_name,
+            server_id=server_id,
+        )
     elif meta_type == "mc_player_quit":
         parsed_quit = parse_player_quit(data)
         if parsed_quit is None:
@@ -223,7 +256,12 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_quit.player.nickname, fake_rules):
             return 0
-        message = format_quit_message(parsed_quit, server_label=server_label)
+        message = format_quit_message(
+            template,
+            parsed_quit,
+            server_name=server_name,
+            server_id=server_id,
+        )
     elif meta_type == "mc_player_death":
         parsed_death = parse_player_death(data)
         if parsed_death is None:
@@ -231,7 +269,12 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_death.player.nickname, fake_rules):
             return 0
-        message = format_death_message(parsed_death, server_label=server_label)
+        message = format_death_message(
+            template,
+            parsed_death,
+            server_name=server_name,
+            server_id=server_id,
+        )
     elif meta_type == "mc_player_achievement":
         parsed_ach = parse_player_achievement(data)
         if parsed_ach is None:
@@ -239,7 +282,12 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_ach.player.nickname, fake_rules):
             return 0
-        message = format_achievement_message(parsed_ach, server_label=server_label)
+        message = format_achievement_message(
+            template,
+            parsed_ach,
+            server_name=server_name,
+            server_id=server_id,
+        )
     elif meta_type == "mc_player_command":
         parsed_cmd = parse_player_command(data)
         if parsed_cmd is None:
@@ -247,22 +295,130 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_cmd.player.nickname, fake_rules):
             return 0
-        # MC->QQ 命令事件只应用 mc_to_qq_whitelist/blacklist，不混用 command_blacklist
-        whitelist = _get_str_list_config("mc_to_qq_whitelist")
-        blacklist = _get_str_list_config("mc_to_qq_blacklist")
-        if not should_forward_message(parsed_cmd.command, whitelist, blacklist):
+        # MC->QQ 命令事件只应用 MC->QQ 过滤名单，不混用 RCON 名单
+        whitelist_mode = get_bool_config("mc_to_qq_whitelist_mode", default=False)
+        filter_list = get_str_list_config("mc_to_qq_filter_list")
+        if not should_forward_message(parsed_cmd.command, filter_list, whitelist_mode=whitelist_mode):
             return 0
-        message = format_command_message(parsed_cmd, server_label=server_label)
+        message = format_command_message(
+            template,
+            parsed_cmd,
+            server_name=server_name,
+            server_id=server_id,
+        )
     else:
         return 0
 
     return await deliver_to_bound_groups(server_bot_id, message)
 
 
+def _extract_http_url(data: object) -> str:
+    if isinstance(data, str):
+        candidate = data.strip()
+        return candidate if candidate and is_http_url(candidate) else ""
+    if isinstance(data, dict) and "url" in data and isinstance(data["url"], str):
+        candidate = data["url"].strip()
+        return candidate if candidate and is_http_url(candidate) else ""
+    return ""
+
+
+def _collect_qq_segments(ev: Event) -> tuple[list[RelaySegment], bool]:
+    segments: list[RelaySegment] = []
+    has_at = False
+    if not ev.content:
+        return segments, has_at
+
+    for seg in ev.content:
+        mtype = seg.type
+        data = seg.data
+        if not mtype or mtype == "reply_id" or data is None:
+            continue
+
+        if mtype == "text":
+            text_val = str(data)
+            if text_val:
+                segments.append(RelaySegment(kind="text", text=text_val))
+        elif mtype == "at":
+            uid = str(data).strip()
+            if uid:
+                has_at = True
+                segments.append(RelaySegment(kind="at", text=uid))
+        elif mtype == "image":
+            segments.append(RelaySegment(kind="image", text="[图片]", url=_extract_http_url(data)))
+        elif mtype == "file":
+            raw_file = str(data)
+            name, _, file_url = raw_file.partition("|")
+            clean_name = name.strip()
+            label = f"[文件 | {clean_name}]" if clean_name else "[文件]"
+            clean_url = file_url.strip()
+            segments.append(
+                RelaySegment(
+                    kind="file",
+                    text=label,
+                    url=clean_url if clean_url and is_http_url(clean_url) else "",
+                )
+            )
+        elif mtype == "video":
+            segments.append(RelaySegment(kind="video", text="[视频]", url=_extract_http_url(data)))
+        elif mtype == "record":
+            segments.append(RelaySegment(kind="record", text="[语音]", url=_extract_http_url(data)))
+        elif mtype == "reply":
+            reply_text = str(data).strip()
+            segments.append(RelaySegment(kind="reply", text="[回复]", hover=reply_text))
+        elif mtype == "node":
+            node_items = normalize_node_items(data)
+            preview = format_node_preview(node_items) if node_items else ""
+            segments.append(RelaySegment(kind="node", text="[合并转发]", hover=preview))
+        elif mtype in {"face", "emoji"}:
+            url = _extract_http_url(data)
+            hover = ""
+            if not url and isinstance(data, (str, int)) and not isinstance(data, bool):
+                raw_id = str(data).strip()
+                if raw_id:
+                    hover = f"表情ID: {raw_id}"
+            segments.append(RelaySegment(kind=mtype, text="[表情]", url=url, hover=hover))
+        else:
+            url = _extract_http_url(data)
+            segments.append(RelaySegment(kind=mtype, text=f"[{mtype}]", url=url))
+
+    return segments, has_at
+
+
+async def _resolve_group_name(ev: Event) -> str:
+    if isinstance(ev.sender, dict) and "group_name" in ev.sender:
+        raw_name = ev.sender["group_name"]
+        if isinstance(raw_name, str):
+            clean_name = raw_name.strip()
+            if clean_name and clean_name != "1":
+                return clean_name
+    group_id = ev.group_id
+    if not group_id:
+        return ""
+    try:
+        group = await CoreGroup.base_select_data(group_id=group_id)
+    except (SQLAlchemyError, OSError, RuntimeError) as exc:
+        logger.debug(f"[鹊桥] 获取群名称失败 [{group_id}]: {exc}")
+        return ""
+    if group is not None and group.group_name and group.group_name != "1":
+        return str(group.group_name)
+    return ""
+
+
+async def _resolve_user_name(bot_id: str, user_id: str, group_id: str) -> str:
+    try:
+        user = await CoreUser.base_select_data(bot_id=bot_id, user_id=user_id, group_id=group_id)
+    except (SQLAlchemyError, OSError, RuntimeError) as exc:
+        logger.debug(f"[鹊桥] 查询用户昵称失败 [{user_id}]: {exc}")
+        return ""
+    if user is not None and user.user_name and user.user_name != "1":
+        return str(user.user_name)
+    return ""
+
+
 async def handle_qq_message(ev: Event) -> int:
-    if not ev.group_id:
+    if ev.user_type != "group" or not ev.group_id:
         return 0
-    if ev.bot_id and await MCQQServer.get_by_bot_id(ev.bot_id) is not None:
+    if ev.bot_id and is_known_mc_bot(ev.bot_id):
         return 0
 
     record_group_route(
@@ -273,25 +429,73 @@ async def handle_qq_message(ev: Event) -> int:
         bot_self_id=ev.bot_self_id,
     )
 
-    if not _get_bool_config("qq_to_mc_enabled", default=False):
+    if not get_bool_config("qq_to_mc_enabled", default=False):
         return 0
 
-    text = ev.raw_text.strip()
-    if not text:
+    segments, has_at = _collect_qq_segments(ev)
+    if not segments:
         return 0
 
-    whitelist = _get_str_list_config("qq_to_mc_whitelist")
-    blacklist = _get_str_list_config("qq_to_mc_blacklist")
-    if not should_forward_message(text, whitelist, blacklist):
-        return 0
+    is_pure_at = has_at and all(seg.kind == "at" for seg in segments)
+    whitelist_mode = get_bool_config("qq_to_mc_whitelist_mode", default=True)
+    filter_list = get_str_list_config("qq_to_mc_filter_list")
+
+    if whitelist_mode:
+        if not has_rules(filter_list):
+            return 0
+        if not is_pure_at:
+            new_segments: list[RelaySegment] = []
+            trimmed = False
+            for seg in segments:
+                if seg.kind == "text" and not trimmed:
+                    matched, new_text = match_and_trim_prefix(seg.text, filter_list)
+                    if not matched:
+                        return 0
+                    trimmed = True
+                    if new_text:
+                        new_segments.append(replace(seg, text=new_text))
+                    continue
+                new_segments.append(seg)
+            if not trimmed or not new_segments:
+                return 0
+            segments = new_segments
+    elif not is_pure_at and has_rules(filter_list):
+        for seg in segments:
+            if seg.kind == "text" and is_blacklisted(seg.text, filter_list):
+                logger.debug(f"[鹊桥] 群 {ev.group_id} 消息命中黑名单，跳过转发")
+                return 0
 
     binds = await MCQQBind.get_by_group(ev.group_id, ev.bot_id)
     if not binds:
         return 0
 
-    formatted = format_qq_to_mc_message(get_sender_display_name(ev), text)
+    sender_name = get_sender_display_name(ev)
+    group_name = await _resolve_group_name(ev)
+
+    resolved_segments: list[RelaySegment] = []
+    for seg in segments:
+        if seg.kind == "at":
+            uid = seg.text
+            name = await _resolve_user_name(ev.bot_id, uid, ev.group_id)
+            at_text = f"@{name}({uid})" if name else f"(@{uid})"
+            resolved_segments.append(replace(seg, text=at_text))
+        else:
+            resolved_segments.append(seg)
+
+    template = get_str_config("qq_to_mc_format", "<{USER_NAME} ({GROUP_NAME})> {MSG}")
     sent = 0
     for bind in binds:
+        server = get_adapter_server_status(bind.server_bot_id)
+        use_cicode = server.chat_image_cicode if server is not None else False
+        formatted = build_qq_to_mc_components(
+            template,
+            group_name=group_name,
+            group_id=ev.group_id,
+            user_name=sender_name,
+            user_id=ev.user_id,
+            segments=resolved_segments,
+            chat_image_cicode=use_cicode,
+        )
         result, err = await call_broadcast(bind.server_bot_id, formatted)
         if err is not None or result is None:
             logger.warning(f"[鹊桥] 群聊消息转发到 MC 失败 [{bind.server_bot_id}]: {err or '未知错误'}")

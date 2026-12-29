@@ -1,7 +1,6 @@
 """玩家头像、皮肤读取、换肤与重置皮肤业务服务。"""
 
 import base64
-import random
 from io import BytesIO
 from typing import Literal
 
@@ -15,13 +14,12 @@ from ..utils.arg_parse import decode_arg, split_cmd_args
 from ..utils.downloader import download_image, validate_http_url
 from ..utils.mojang_api import fetch_skin_texture, fetch_player_avatar
 from ..utils.user_select import extract_at_user_ids
-from ..mc_config.mc_config import mc_config
-from ..utils.database.models import MCQQUserBind
+from ..mc_config.mc_config import get_bool_config
+from ..utils.database.user_bind import MCQQUserBind
 
 SkinVariant = Literal["classic", "slim"]
 
 _AVATAR_SIZE = 256
-_STYLE_FACE = "正面大脸"
 _SKINS_URL = "https://api.minecraftservices.com/minecraft/profile/skins"
 _ACTIVE_SKIN_URL = "https://api.minecraftservices.com/minecraft/profile/skins/active"
 _HTTP_TIMEOUT = 15.0
@@ -59,7 +57,7 @@ async def resolve_target_player_name(
     cmd_usage: str,
 ) -> tuple[str | None, str | None]:
     """解析查询目标：空参查本人绑定，@用户查对方绑定（受配置控制），单参直查正版名。"""
-    allow_at = mc_config.get_config("at_query_account_enabled").data is True
+    allow_at = get_bool_config("at_query_account_enabled")
     at_users = extract_at_user_ids(ev) if allow_at else []
     tokens = split_cmd_args(ev.text)
 
@@ -86,20 +84,7 @@ async def resolve_target_player_name(
     return None, f"参数传递错误\n{cmd_usage}"
 
 
-def _pick_avatar_style() -> str:
-    raw = mc_config.get_config("avatar_style").data
-    if isinstance(raw, list):
-        options = [item for item in raw if isinstance(item, str) and item.strip()]
-        if options:
-            return random.choice(options)
-    return _STYLE_FACE
-
-
 async def fetch_avatar_png(player_name: str) -> tuple[bytes | None, str | None]:
-    style = _pick_avatar_style()
-    if style != _STYLE_FACE:
-        logger.warning(f"[鹊桥] 未知头像风格 {style}，回退为 {_STYLE_FACE}")
-
     content = await fetch_player_avatar(player_name)
     if content is None:
         return None, f"获取头像失败：{player_name}\n请确认玩家名是否为正版名，或稍后重试"

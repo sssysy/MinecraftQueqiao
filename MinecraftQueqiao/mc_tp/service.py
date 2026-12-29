@@ -1,45 +1,33 @@
-"""传送点管理、TPA 请求与游戏内命令分发服务。"""
+"""传送点管理与 TPA 请求业务服务。"""
 
 from __future__ import annotations
 
 import re
 import math
 
+from gsuid_core.sv import get_plugin_available_prefix
 from gsuid_core.logger import logger
 
 from .tpa import TpaManager
-from ..utils.arg_parse import decode_arg, split_cmd_args
-from ..mc_config.mc_config import mc_config
+from ..mc_config.mc_config import get_int_config, get_bool_config
 from ..utils.adapter_bridge import call_send_private_msg, call_send_rcon_command
-from ..utils.database.models import MCQQWaypoint
+from ..utils.database.waypoint import MCQQWaypoint
 
+_PREFIX = get_plugin_available_prefix("MinecraftQueqiao")
 # 使用 \A/\Z 而非 ^/$，防止尾部换行绕过正则校验。
 _PLAYER_NAME_RE = re.compile(r"\A[A-Za-z0-9_]{1,32}\Z")
 _DIMENSION_RE = re.compile(r"\A[a-z0-9_]+:[a-z0-9_./-]+\Z")
 _SHORT_DIMENSIONS = frozenset({"overworld", "the_nether", "the_end"})
-_INGAME_COMMANDS = (
-    "tpaccept",
-    "tpdeny",
-    "wplist",
-    "wpadd",
-    "wpdel",
-    "tpa",
-    "tp",
-)
 
 tpa_manager = TpaManager()
 
 
 def _is_tp_enabled() -> bool:
-    raw = mc_config.get_config("tp_enabled").data
-    return raw if isinstance(raw, bool) else True
+    return get_bool_config("tp_enabled", default=True)
 
 
 def _get_tpa_timeout() -> int:
-    raw = mc_config.get_config("tpa_timeout").data
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
-        return raw
-    return 60
+    return get_int_config("tpa_timeout", 60, min_value=1)
 
 
 def _has_control_or_whitespace(text: str) -> bool:
@@ -99,15 +87,6 @@ def _format_coord(value: float) -> str:
     if "e" not in rendered.lower():
         return rendered
     return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
-
-
-def _match_ingame_command(command_body: str) -> tuple[str, str] | None:
-    for cmd in _INGAME_COMMANDS:
-        if command_body == cmd:
-            return cmd, ""
-        if command_body.startswith(cmd) and command_body[len(cmd)].isspace():
-            return cmd, command_body[len(cmd) :].strip()
-    return None
 
 
 async def _notify_player(server_bot_id: str, player_name: str, message: str) -> tuple[bool, str | None]:
@@ -259,7 +238,9 @@ async def request_tpa(
     if create_err is not None or req is None:
         return None, create_err or "创建传送请求失败"
 
-    notify_msg = f"{clean_req} 请求传送到你的位置，请在 {timeout} 秒内使用 tpaccept 接受或 tpdeny 拒绝"
+    notify_msg = (
+        f"{clean_req} 请求传送到你的位置，请在 {timeout} 秒内使用 {_PREFIX}tpaccept 接受或 {_PREFIX}tpdeny 拒绝"
+    )
     ok, notify_err = await _notify_player(srv, clean_target, notify_msg)
     if not ok:
         tpa_manager.pop_pending(srv, clean_target, requester=clean_req)
@@ -347,87 +328,3 @@ async def deny_tpa(
     if not ok:
         logger.warning(f"[鹊桥] 通知玩家 TPA 拒绝结果失败 [{srv}] {pending.requester}: {notify_err}")
     return f"已拒绝 {pending.requester} 的传送请求", None
-
-
-async def _handle_ingame_wpadd(server_bot_id: str, player_name: str, tokens: list[str]) -> str:
-    if len(tokens) != 5:
-        return "用法：wpadd <名称> <维度> <x> <y> <z>"
-
-    name = decode_arg(tokens[0])
-    dimension = decode_arg(tokens[1])
-    vx, err = parse_coord(decode_arg(tokens[2]), "X坐标")
-    if err is not None or vx is None:
-        return err or "X坐标不合法"
-    vy, err = parse_coord(decode_arg(tokens[3]), "Y坐标")
-    if err is not None or vy is None:
-        return err or "Y坐标不合法"
-    vz, err = parse_coord(decode_arg(tokens[4]), "Z坐标")
-    if err is not None or vz is None:
-        return err or "Z坐标不合法"
-
-    msg, add_err = await add_waypoint(server_bot_id, name, dimension, vx, vy, vz, creator=player_name)
-    return add_err if add_err is not None else (msg or "操作完成")
-
-
-async def _handle_ingame_command(server_bot_id: str, player_name: str, cmd: str, arg_text: str) -> str:
-    tokens = split_cmd_args(arg_text)
-
-    if cmd == "wpadd":
-        return await _handle_ingame_wpadd(server_bot_id, player_name, tokens)
-
-    if cmd == "wpdel":
-        if len(tokens) != 1:
-            return "用法：wpdel <名称>"
-        msg, err = await remove_waypoint(server_bot_id, decode_arg(tokens[0]))
-        return err if err is not None else (msg or "操作完成")
-
-    if cmd == "wplist":
-        if tokens:
-            return "用法：wplist"
-        msg, err = await format_waypoint_list(server_bot_id)
-        return err if err is not None else (msg or "当前服务器暂无传送点")
-
-    if cmd == "tpaccept":
-        if len(tokens) > 1:
-            return "用法：tpaccept [请求者]"
-        requester = decode_arg(tokens[0]) if len(tokens) == 1 else None
-        msg, err = await accept_tpa(server_bot_id, player_name, requester=requester)
-        return err if err is not None else (msg or "操作完成")
-
-    if cmd == "tpdeny":
-        if len(tokens) > 1:
-            return "用法：tpdeny [请求者]"
-        requester = decode_arg(tokens[0]) if len(tokens) == 1 else None
-        msg, err = await deny_tpa(server_bot_id, player_name, requester=requester)
-        return err if err is not None else (msg or "操作完成")
-
-    if cmd == "tpa":
-        if len(tokens) != 1:
-            return "用法：tpa <目标玩家>"
-        msg, err = await request_tpa(server_bot_id, player_name, decode_arg(tokens[0]))
-        return err if err is not None else (msg or "操作完成")
-
-    if cmd == "tp":
-        if len(tokens) != 1:
-            return "用法：tp <传送点名称>"
-        msg, err = await teleport_to_waypoint(server_bot_id, player_name, decode_arg(tokens[0]))
-        return err if err is not None else (msg or "操作完成")
-
-    return "未知指令"
-
-
-async def dispatch_ingame_command(
-    server_bot_id: str,
-    player_name: str,
-    command_body: str,
-) -> bool:
-    matched = _match_ingame_command(command_body)
-    if matched is None:
-        return False
-
-    cmd, arg_text = matched
-    reply = await _handle_ingame_command(server_bot_id, player_name, cmd, arg_text)
-    ok, notify_err = await _notify_player(server_bot_id, player_name, reply)
-    if not ok:
-        logger.warning(f"[鹊桥] 回传游戏内传送指令结果失败 [{server_bot_id}] {player_name}: {notify_err}")
-    return True

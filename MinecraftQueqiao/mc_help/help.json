@@ -1,0 +1,429 @@
+{
+  "账号相关": {
+    "desc": "绑定、登录与外观披风",
+    "data": [
+      {
+        "name": "绑定",
+        "desc": "",
+        "eg": "绑定",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "解绑",
+        "desc": "",
+        "eg": "解绑",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "登录",
+        "desc": "",
+        "eg": "登录",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "登出",
+        "desc": "",
+        "eg": "登出",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "查看",
+        "desc": "",
+        "eg": "查看",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "头像",
+        "desc": "",
+        "eg": "头像",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "皮肤",
+        "desc": "",
+        "eg": "皮肤",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "换肤",
+        "desc": "",
+        "eg": "换肤",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "重置皮肤",
+        "desc": "",
+        "eg": "重置皮肤",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "我的披风",
+        "desc": "",
+        "eg": "我的披风",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "切换披风",
+        "desc": "",
+        "eg": "切换披风",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      }
+    ]
+  },
+  "服务器信息": {
+    "desc": "需安装 MCAdapter",
+    "need_adapter": true,
+    "data": [
+      {
+        "name": "绑定服务器",
+        "desc": "",
+        "eg": "绑定服务器",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "解绑服务器",
+        "desc": "",
+        "eg": "解绑服务器",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "默认服务器",
+        "desc": "",
+        "eg": "默认服务器",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "服务器列表",
+        "desc": "",
+        "eg": "服务器列表",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "服务器状态",
+        "desc": "",
+        "eg": "服务器状态",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "群服列表",
+        "desc": "",
+        "eg": "群服列表",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "在线玩家",
+        "desc": "",
+        "eg": "在线玩家",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      }
+    ]
+  },
+  "服务器功能": {
+    "desc": "需安装 MCAdapter",
+    "need_adapter": true,
+    "data": [
+      {
+        "name": "玩家信息",
+        "desc": "",
+        "eg": "玩家信息",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "私聊",
+        "desc": "",
+        "eg": "私聊",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "广播",
+        "desc": "",
+        "eg": "广播",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "动作栏",
+        "desc": "",
+        "eg": "动作栏",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "标题",
+        "desc": "",
+        "eg": "标题",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      }
+    ]
+  },
+  "服务器公告": {
+    "desc": "需安装 MCAdapter",
+    "need_adapter": true,
+    "pm": 2,
+    "data": [
+      {
+        "name": "添加公告",
+        "desc": "",
+        "eg": "添加公告",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "删除公告",
+        "desc": "",
+        "eg": "删除公告",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "开启公告",
+        "desc": "",
+        "eg": "开启公告",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "关闭公告",
+        "desc": "",
+        "eg": "关闭公告",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "公告列表",
+        "desc": "",
+        "eg": "公告列表",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      }
+    ]
+  },
+  "游戏内传送功能": {
+    "desc": "需安装 MCAdapter",
+    "need_adapter": true,
+    "data": [
+      {
+        "name": "传送",
+        "desc": "",
+        "eg": "传送",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "添加传送点",
+        "desc": "",
+        "eg": "添加传送点",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "删除传送点",
+        "desc": "",
+        "eg": "删除传送点",
+        "highlight": 1,
+        "pm": 2,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "传送点列表",
+        "desc": "",
+        "eg": "传送点列表",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "tpa",
+        "desc": "",
+        "eg": "tpa",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "tpaccept",
+        "desc": "",
+        "eg": "tpaccept",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "tpdeny",
+        "desc": "",
+        "eg": "tpdeny",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      }
+    ]
+  },
+  "服务器指令": {
+    "desc": "需安装 MCAdapter",
+    "need_adapter": true,
+    "data": [
+      {
+        "name": "rcon",
+        "desc": "",
+        "eg": "rcon",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "添加rcon管理员",
+        "desc": "",
+        "eg": "添加rcon管理员",
+        "highlight": 0,
+        "pm": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "添加全局rcon管理员",
+        "desc": "",
+        "eg": "添加全局rcon管理员",
+        "highlight": 0,
+        "pm": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "删除rcon管理员",
+        "desc": "",
+        "eg": "删除rcon管理员",
+        "highlight": 0,
+        "pm": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "删除全局rcon管理员",
+        "desc": "",
+        "eg": "删除全局rcon管理员",
+        "highlight": 0,
+        "pm": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      }
+    ]
+  },
+  "其他": {
+    "desc": "",
+    "data": [
+      {
+        "name": "帮助",
+        "desc": "",
+        "eg": "帮助",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      }
+    ]
+  }
+}

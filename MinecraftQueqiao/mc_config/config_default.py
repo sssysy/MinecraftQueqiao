@@ -2,6 +2,7 @@
 
 from gsuid_core.utils.plugins_config.models import (
     GSC,
+    GsDivider,
     GsIntConfig,
     GsStrConfig,
     GsBoolConfig,
@@ -9,19 +10,40 @@ from gsuid_core.utils.plugins_config.models import (
 )
 
 CONFIG_DEFAULT: dict[str, GSC] = {
-    "show_server_name": GsBoolConfig(
-        "群聊显示服务器外显名",
-        "把 MC 服务器消息转发到群聊时，是否在消息前显示服务器名",
+    "divider_relay_qq_to_mc": GsDivider(
+        "群聊到 MC 转发",
+        "群聊消息转发到 Minecraft 服务器的开关、格式与过滤规则",
+        "群聊 → MC 转发",
+    ),
+    "qq_to_mc_enabled": GsBoolConfig(
+        "群聊消息转发",
+        "群聊消息转发到 MC 开关",
+        False,
+    ),
+    "qq_to_mc_format": GsStrConfig(
+        "消息转发格式 (群聊到MC)",
+        "可用参数：{GROUP_NAME} 群名、{GROUP_ID} 群号、{USER_NAME} 用户名、{USER_ID} 用户ID、{MSG} 消息内容（不含 {MSG} 时默认追加到末尾）",
+        "<{USER_NAME} ({GROUP_NAME})> {MSG}",
+    ),
+    "qq_to_mc_whitelist_mode": GsBoolConfig(
+        "启用白名单 (群聊到MC)",
+        "开启为白名单模式（仅转发匹配项并剥离匹配前缀，空名单不转发）；关闭为黑名单模式（屏蔽匹配项）",
         True,
+    ),
+    "qq_to_mc_filter_list": GsListStrConfig(
+        "名单列表 (群聊到MC)",
+        "前缀列表（r: 开头表示正则）；按上方开关作为白名单或黑名单使用",
+        ["mcqq"],
+    ),
+    "divider_relay_mc_to_qq": GsDivider(
+        "MC 到群聊转发",
+        "Minecraft 事件与聊天转发到群聊的订阅、格式与过滤规则",
+        "MC → 群聊 转发",
     ),
     "subscribe_events": GsListStrConfig(
         "订阅事件",
-        "需要订阅的玩家事件，可多选",
-        [
-            "玩家聊天",
-            "玩家加入",
-            "玩家退出",
-        ],
+        "需要订阅并转发到群聊的玩家事件，可多选",
+        ["玩家聊天", "玩家加入", "玩家退出"],
         options=[
             "玩家聊天",
             "玩家加入",
@@ -31,40 +53,50 @@ CONFIG_DEFAULT: dict[str, GSC] = {
             "玩家成就",
         ],
     ),
-    "qq_to_mc_enabled": GsBoolConfig(
-        "群聊消息转发",
-        "群聊消息转发到 MC 开关",
+    "mc_to_qq_format": GsStrConfig(
+        "消息转发格式 (MC到群聊)",
+        "可用参数：{SERVER_NAME} 服务器名、{SERVER_ID} 服务器ID、{PLAYER_NAME} 玩家名、{PLAYER_UUID} 玩家UUID、{MSG} 消息/事件内容",
+        "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}",
+    ),
+    "mc_to_qq_whitelist_mode": GsBoolConfig(
+        "启用白名单 (MC到群聊)",
+        "开启为白名单模式（仅转发匹配项，空名单不转发）；关闭为黑名单模式（屏蔽匹配项）",
         False,
     ),
-    "qq_to_mc_whitelist": GsListStrConfig(
-        "群聊 -> MC 消息白名单",
-        "触发转发到 MC 服务器需要的前缀或正则表达式列表",
-        ["mcqq"],
-    ),
-    "qq_to_mc_blacklist": GsListStrConfig(
-        "群聊 -> MC 消息黑名单",
-        "屏蔽转发到 MC 服务器的前缀或正则表达式列表，白名单为空时生效",
-        ["mc", "ww"],
-    ),
-    "mc_to_qq_whitelist": GsListStrConfig(
-        "MC -> 群聊 消息白名单",
-        "触发转发到群聊需要的前缀或正则表达式列表",
-        [],
-    ),
-    "mc_to_qq_blacklist": GsListStrConfig(
-        "MC -> 群聊 消息黑名单",
-        "屏蔽转发到群聊的前缀或正则表达式列表，白名单为空时生效",
+    "mc_to_qq_filter_list": GsListStrConfig(
+        "名单列表 (MC到群聊)",
+        "前缀列表（r: 开头表示正则）；按上方开关作为白名单或黑名单使用",
         [],
     ),
     "fake_player_filter": GsListStrConfig(
         "假人过滤列表",
-        "过滤假人/Bot 的玩家名或正则表达式列表",
+        "过滤假人/Bot 的精确玩家名列表（r: 开头表示正则）",
         [],
     ),
-    "command_blacklist": GsListStrConfig(
-        "转发指令过滤黑名单",
-        "屏蔽转发到 MC 服务器执行的指令列表",
+    "divider_rcon": GsDivider(
+        "RCON 设置",
+        "通过 RCON 执行指令的管理员名单与黑白名单过滤规则",
+        "RCON 设置",
+    ),
+    "rcon_admin_list": GsListStrConfig(
+        "RCON 管理员名单",
+        '支持填写 "{群号}:{用户id}"（单群聊生效）或 "{用户id}"（全局生效）',
+        [],
+    ),
+    "rcon_whitelist_mode": GsBoolConfig(
+        "启用白名单 (RCON)",
+        "开启为白名单模式（仅允许匹配指令，空名单拒绝所有）；关闭为黑名单模式（屏蔽匹配指令）",
+        False,
+    ),
+    "rcon_filter_list": GsListStrConfig(
+        "名单列表 (RCON)",
+        "指令前缀列表（r: 开头表示正则）；按上方开关作为白名单或黑名单使用",
         ["stop"],
+    ),
+    "divider_tp": GsDivider(
+        "传送设置",
+        "传送点与 TPA 申请相关开关和超时配置",
+        "传送设置",
     ),
     "tp_enabled": GsBoolConfig(
         "是否开启传送指令",
@@ -73,53 +105,17 @@ CONFIG_DEFAULT: dict[str, GSC] = {
     ),
     "tpa_timeout": GsIntConfig(
         "TPA 申请超时时间(秒)",
-        "游戏内 mctpa 传送申请的有效期，超时后同意/拒绝无效",
+        "mctpa 传送申请的有效期",
         60,
     ),
-    "ingame_prefix": GsStrConfig(
-        "游戏内指令前缀",
-        "游戏内触发传送等指令的前缀，与群聊 mc 前缀相互独立",
-        "mc",
+    "divider_misc": GsDivider(
+        "其他设置",
+        "其他通用业务开关",
+        "其他设置",
     ),
     "at_query_account_enabled": GsBoolConfig(
-        "允许AT他人查询游戏账户信息",
-        "开启后 mc头像/mc皮肤/mc我的披风 可用 @用户 查询他人；关闭时仅查询自己",
+        "允许 @ 他人查询账户",
+        "开启后 mc头像/mc皮肤/mc我的披风 支持 @用户 查询他人",
         False,
-    ),
-    "avatar_style": GsListStrConfig(
-        "头像图片风格",
-        "发送的图片风格，多选则从已选中随机抽取",
-        ["正面大脸"],
-        options=["正面大脸"],
-    ),
-    "html_render_enabled": GsBoolConfig(
-        "使用 HTML 渲染图片",
-        "关闭后将使用 PIL 渲染图片。PIL 渲染性能极佳，但不能保证渲染效果",
-        True,
-    ),
-    "mojang_api_base": GsStrConfig(
-        "正版名查询API地址",
-        "Mojang 用户名转 UUID 接口的 base URL",
-        "https://api.mojang.com",
-    ),
-    "mojang_session_base": GsStrConfig(
-        "正版档案API地址",
-        "Mojang UUID 转皮肤档案接口的 base URL",
-        "https://sessionserver.mojang.com",
-    ),
-    "mojang_texture_base": GsStrConfig(
-        "皮肤纹理CDN地址",
-        "Mojang 皮肤纹理 CDN 的 base URL",
-        "https://textures.minecraft.net",
-    ),
-    "ms_client_id": GsStrConfig(
-        "Azure 客户端(应用程序) ID",
-        "用于微软设备代码登录验证，普通用户保持默认即可",
-        "2591d784-2759-4ace-8858-24620f9e460b",
-    ),
-    "ms_login_timeout": GsIntConfig(
-        "微软登录超时时间(秒)",
-        "设备代码登录的最长等待时间",
-        900,
     ),
 }

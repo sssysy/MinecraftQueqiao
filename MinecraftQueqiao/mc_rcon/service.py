@@ -1,24 +1,28 @@
-"""RCON 远程命令执行与权限白名单业务服务。"""
+"""RCON 远程命令执行与管理员名单配置服务。"""
 
 from gsuid_core.logger import logger
 
-from ..utils.mc_filter import is_command_blocked
+from ..utils.mc_filter import is_command_allowed
 from ..mc_server.resolver import (
     ResolvedServer,
     format_server_label,
     resolve_server_by_ref,
     resolve_target_server,
 )
-from ..mc_config.mc_config import mc_config
+from ..mc_config.mc_config import (
+    get_bool_config,
+    get_str_list_config,
+    set_str_list_config,
+)
 from ..utils.adapter_bridge import call_send_rcon_command
-from ..utils.database.models import MCQQServer, MCQQRconWhitelist
 
 
-def _get_command_blacklist() -> list[str]:
-    raw = mc_config.get_config("command_blacklist").data
-    if not isinstance(raw, list):
-        return []
-    return [item for item in raw if isinstance(item, str)]
+def _is_rcon_whitelist_mode() -> bool:
+    return get_bool_config("rcon_whitelist_mode", default=False)
+
+
+def _get_rcon_filter_list() -> list[str]:
+    return get_str_list_config("rcon_filter_list")
 
 
 def _extract_cmd_head(command: str) -> str:
@@ -28,13 +32,55 @@ def _extract_cmd_head(command: str) -> str:
     return stripped.split(maxsplit=1)[0][:32]
 
 
-async def _resolve_scope(server_ref: str | None) -> tuple[tuple[str, str] | None, str | None]:
-    if server_ref is None:
-        return ("", "全局"), None
-    server, err = await resolve_server_by_ref(server_ref)
-    if server is None:
-        return None, err or "未找到目标服务器"
-    return (server.bot_id, f"服务器 {format_server_label(server)}"), None
+def _get_rcon_admin_list() -> list[str]:
+    return get_str_list_config("rcon_admin_list")
+
+
+def is_rcon_admin(user_id: str, group_id: str) -> bool:
+    cleaned_user = user_id.strip()
+    if not cleaned_user:
+        return False
+    cleaned_group = group_id.strip()
+    for raw_entry in _get_rcon_admin_list():
+        entry = raw_entry.strip()
+        if not entry:
+            continue
+        if ":" in entry:
+            entry_group, entry_user = entry.split(":", 1)
+            entry_group = entry_group.strip()
+            entry_user = entry_user.strip()
+            if (
+                cleaned_group
+                and entry_group
+                and entry_user
+                and entry_group == cleaned_group
+                and entry_user == cleaned_user
+            ):
+                return True
+        elif entry == cleaned_user:
+            return True
+    return False
+
+
+def _build_admin_entry(
+    user_id: str,
+    group_id: str,
+    *,
+    is_global: bool,
+) -> tuple[tuple[str, str, str] | None, str | None]:
+    cleaned_user = user_id.strip()
+    if not cleaned_user:
+        return None, "用户 ID 不能为空"
+    if ":" in cleaned_user:
+        return None, "用户 ID 不能包含冒号"
+
+    if is_global:
+        return (cleaned_user, cleaned_user, "全局"), None
+
+    cleaned_group = group_id.strip()
+    if not cleaned_group:
+        return None, "当前不在群聊中，请使用全局命令操作"
+    return (cleaned_user, f"{cleaned_group}:{cleaned_user}", f"群 {cleaned_group}"), None
 
 
 async def _resolve_rcon_target(
@@ -70,12 +116,13 @@ async def execute_rcon(
         return None, err or "未找到目标服务器"
     server, command = target
 
-    if user_pm != 0 and not await MCQQRconWhitelist.is_whitelisted(user_id, server.bot_id):
+    if user_pm != 0 and not is_rcon_admin(user_id, group_id):
         return None, "无 RCON 操作权限"
 
-    blacklist = _get_command_blacklist()
-    if is_command_blocked(command, blacklist):
-        return None, "该指令已被黑名单屏蔽"
+    whitelist_mode = _is_rcon_whitelist_mode()
+    filter_list = _get_rcon_filter_list()
+    if not is_command_allowed(command, filter_list, whitelist_mode=whitelist_mode):
+        return None, "该指令不在白名单中" if whitelist_mode else "该指令已被黑名单屏蔽"
 
     if len(command.encode("utf-8")) > 1446:
         return None, "RCON 指令过长（超过 1446 UTF-8 字节）"
@@ -92,95 +139,47 @@ async def execute_rcon(
     return f"[{label}] RCON 执行完成（无输出）", None
 
 
-async def add_rcon_whitelist(
+def add_rcon_admin(
     user_id: str,
+    group_id: str,
     *,
-    server_ref: str | None = None,
+    is_global: bool,
 ) -> tuple[str | None, str | None]:
-    cleaned_user = user_id.strip()
-    if not cleaned_user:
-        return None, "用户 ID 不能为空"
+    built, err = _build_admin_entry(user_id, group_id, is_global=is_global)
+    if built is None:
+        return None, err or "参数错误"
+    cleaned_user, entry, scope_label = built
 
-    scope, err = await _resolve_scope(server_ref)
-    if scope is None:
-        return None, err or "未找到目标服务器"
-    server_bot_id, scope_label = scope
+    current = _get_rcon_admin_list()
+    if any(item.strip() == entry for item in current):
+        return None, f"用户 {cleaned_user} 已在{scope_label} RCON 管理员名单中"
 
-    added = await MCQQRconWhitelist.add_user(cleaned_user, server_bot_id)
-    if not added:
-        return None, f"用户 {cleaned_user} 已在{scope_label} RCON 白名单中"
+    updated = [*current, entry]
+    if not set_str_list_config("rcon_admin_list", updated):
+        return None, "写入 RCON 管理员名单配置失败"
 
-    logger.info(f"[鹊桥] 添加 RCON 白名单 user={cleaned_user} server={server_bot_id or '*'}")
-    return f"已将用户 {cleaned_user} 添加到{scope_label} RCON 白名单", None
+    logger.info(f"[鹊桥] 添加 RCON 管理员 entry={entry}")
+    return f"已将用户 {cleaned_user} 添加到{scope_label} RCON 管理员名单", None
 
 
-async def remove_rcon_whitelist(
+def remove_rcon_admin(
     user_id: str,
+    group_id: str,
     *,
-    server_ref: str | None = None,
+    is_global: bool,
 ) -> tuple[str | None, str | None]:
-    cleaned_user = user_id.strip()
-    if not cleaned_user:
-        return None, "用户 ID 不能为空"
+    built, err = _build_admin_entry(user_id, group_id, is_global=is_global)
+    if built is None:
+        return None, err or "参数错误"
+    cleaned_user, entry, scope_label = built
 
-    scope, err = await _resolve_scope(server_ref)
-    if scope is None:
-        return None, err or "未找到目标服务器"
-    server_bot_id, scope_label = scope
+    current = _get_rcon_admin_list()
+    updated = [item for item in current if item.strip() != entry]
+    if len(updated) == len(current):
+        return None, f"用户 {cleaned_user} 不在{scope_label} RCON 管理员名单中"
 
-    removed = await MCQQRconWhitelist.remove_user(cleaned_user, server_bot_id)
-    if not removed:
-        return None, f"用户 {cleaned_user} 不在{scope_label} RCON 白名单中"
+    if not set_str_list_config("rcon_admin_list", updated):
+        return None, "写入 RCON 管理员名单配置失败"
 
-    logger.info(f"[鹊桥] 移除 RCON 白名单 user={cleaned_user} server={server_bot_id or '*'}")
-    return f"已将用户 {cleaned_user} 移出{scope_label} RCON 白名单", None
-
-
-async def format_rcon_whitelist(
-    *,
-    server_ref: str | None = None,
-) -> tuple[str | None, str | None]:
-    if server_ref is not None:
-        server, err = await resolve_server_by_ref(server_ref)
-        if server is None:
-            return None, err or "未找到目标服务器"
-
-        server_rows = await MCQQRconWhitelist.list_by_server(server.bot_id)
-        global_rows = await MCQQRconWhitelist.list_by_server("")
-        lines = [f"[{format_server_label(server)}] RCON 白名单："]
-        if server_rows:
-            lines.append("专属白名单：" + "、".join(row.user_id for row in server_rows))
-        else:
-            lines.append("专属白名单：（无）")
-        if global_rows:
-            lines.append("全局白名单（对该服同样生效）：" + "、".join(row.user_id for row in global_rows))
-        else:
-            lines.append("全局白名单：（无）")
-        return "\n".join(lines), None
-
-    rows = await MCQQRconWhitelist.list_all()
-    if not rows:
-        return "当前 RCON 白名单为空", None
-
-    global_users: list[str] = []
-    server_users: dict[str, list[str]] = {}
-    for row in rows:
-        if not row.server_bot_id:
-            global_users.append(row.user_id)
-        else:
-            if row.server_bot_id not in server_users:
-                server_users[row.server_bot_id] = []
-            server_users[row.server_bot_id].append(row.user_id)
-
-    server_labels: dict[str, str] = {}
-    if server_users:
-        for srv in await MCQQServer.list_all():
-            server_labels[srv.bot_id] = f"{srv.display_name}（{srv.bot_id}）"
-
-    lines = ["RCON 白名单列表："]
-    if global_users:
-        lines.append("全局：" + "、".join(global_users))
-    for bot_id, users in server_users.items():
-        label = server_labels[bot_id] if bot_id in server_labels else bot_id
-        lines.append(f"{label}：" + "、".join(users))
-    return "\n".join(lines), None
+    logger.info(f"[鹊桥] 移除 RCON 管理员 entry={entry}")
+    return f"已将用户 {cleaned_user} 移出{scope_label} RCON 管理员名单", None

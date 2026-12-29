@@ -5,14 +5,14 @@ from gsuid_core.bot import Bot
 from gsuid_core.models import Event
 
 from .service import handle_mc_chat, handle_mc_meta, handle_qq_message
-from ..utils.database.models import MCQQServer
+from ..utils.adapter_bridge import is_known_mc_bot
 
 sv_mc_relay = SV("Minecraft群服转发", priority=10)
 
 
 @sv_mc_relay.on_message(block=False, prefix=False)
 async def relay_message_listener(_bot: Bot, ev: Event) -> None:
-    if ev.bot_id and await MCQQServer.get_by_bot_id(ev.bot_id) is not None:
+    if ev.bot_id and is_known_mc_bot(ev.bot_id):
         await handle_mc_chat(ev)
     else:
         await handle_qq_message(ev)

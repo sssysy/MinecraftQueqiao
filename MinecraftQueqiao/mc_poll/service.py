@@ -4,8 +4,8 @@ from gsuid_core.aps import scheduler
 from gsuid_core.logger import logger
 
 from ..mc_server.resolver import ResolvedServer, format_server_label, resolve_target_server
+from ..utils.database.poll import MCQQPoll
 from ..utils.adapter_bridge import call_broadcast, is_server_connected
-from ..utils.database.models import MCQQPoll
 
 _JOB_PREFIX = "mcqq_poll:"
 _MIN_INTERVAL_SECONDS = 10

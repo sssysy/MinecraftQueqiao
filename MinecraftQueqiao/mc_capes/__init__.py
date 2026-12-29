@@ -16,8 +16,8 @@ from ..utils.ms_auth import get_user_mc_token
 from ..utils.arg_parse import decode_arg, split_cmd_args
 from ..utils.mojang_api import fetch_player_avatar, fetch_player_avatar_by_uuid
 from ..utils.user_select import extract_at_user_ids
-from ..mc_config.mc_config import mc_config
-from ..utils.database.models import MCQQUserBind
+from ..mc_config.mc_config import get_bool_config
+from ..utils.database.user_bind import MCQQUserBind
 from ..utils.render.draw_my_capes import draw_my_capes_pil
 
 sv_mc_capes = SV("披风管理", priority=4)
@@ -29,7 +29,7 @@ async def my_capes_command(bot: Bot, ev: Event) -> None:
         await bot.send("参数传递错误\n用法：mc我的披风 / mc披风列表")
         return
 
-    allow_at = mc_config.get_config("at_query_account_enabled").data is True
+    allow_at = get_bool_config("at_query_account_enabled")
     at_users = extract_at_user_ids(ev) if allow_at else []
     target_uid = at_users[0] if at_users else ev.user_id
 

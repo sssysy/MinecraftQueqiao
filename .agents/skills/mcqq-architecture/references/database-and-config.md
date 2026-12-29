@@ -9,15 +9,16 @@
 
 ## 2. 数据库边界（`utils/database/`）
 
-- 全部业务表保留在本插件中，对齐 `NTEUID` / `XutheringWavesUID` 统一收口至 `utils/database/models.py`；纯 SELECT 使用 `@with_read_session`，写入 / 读后写使用 `@with_session`；Schema 增量列通过 `on_core_start_before` `exec_list` 迁移。
-- **业务表职责**：
-  - `MCQQUserBind`：QQ ↔ 游戏账号 + 正版 UUID + 微软 OAuth Token（独立核心表，兼容旧版表结构，`mc_login` 等共用）。
-  - `MCQQServer`：仅存业务侧元数据（外显名、`mcstatus` 直连 IP/端口、关联 `bot_id`）；**WS 建连、`access_token`、`mode` 归 `MCAdapter` JSON 配置管理**，不跨插件同步或复制。
-  - `MCQQBind`、`MCQQRconWhitelist`、`MCQQPoll`、`MCQQWaypoint`：群服绑定、RCON 白名单、定时公告、传送点业务表。
+- 全部业务表保留在本插件中，按职责拆分独立模块，遵循 GsCore ORM 规范（`BaseModel` / `BaseIDModel`、`__table_args__ = {"extend_existing": True}`、纯 SELECT 使用 `@with_read_session`、写入 / 读后写使用 `@with_session`、无手动 `session.commit()`、`@site.register_admin` 注册管理页）：
+  - `user_bind.py`：`MCQQUserBind`（继承 `BaseModel`，保留旧表名 `mcqquserbind` 与 `exec_list` 增量加列 `player_uuid` 迁移）。
+  - `group_bind.py`：`MCQQBind`（群服绑定表 `mcqqbind`）。
+  - `poll.py`：`MCQQPoll`（定时公告表 `mcqqpoll`）。
+  - `waypoint.py`：`MCQQWaypoint`（传送点表 `mcqqwaypoint`）。
+- **不再维护 `MCQQServer`**：服务器正/反向 WS 连接、`server_name`、`access_token`、`mode` 统一在 `MCAdapter` 的 WebConsole 原生配置页管理；业务侧直接通过 `adapter_bridge.list_adapter_servers()` 读取 `bot_id` 与外显名。
 
 ## 3. 配置归属（`mc_config/`）
 
-- 统一使用 `StringConfig` 持久化至 `data/MinecraftQueqiao/config.json`，结构拆分为 `mc_config/config_default.py`、`mc_config/mc_config.py`、`mc_config/__init__.py`；运行期路径集中由 `utils/resource/resource_path.py` 定义。
-- 保留业务配置：订阅事件、群聊↔MC 转发开关与黑白名单、假人过滤、指令黑名单、传送与 TPA 超时、`ingame_prefix`、`at_query_account_enabled`、渲染开关、Mojang API/CDN 地址、Azure `ms_client_id` 与登录超时。
-- **移除/不再维护**：`trusted_ips`（`MCAdapter` 空 Token 直接放行）、`rcon_timeout`（连接层默认超时 `default_timeout` 归 `MCAdapter/config.py` 管理，业务调 `send_rcon_command` 时可按需传单次 `timeout`）。
+- 统一使用 `StringConfig` 持久化至 `data/MinecraftQueqiao/config.json`，`mc_config/config_default.py` 定义精简后的 13 个核心业务项，`mc_config/mc_config.py` 提供 `get_bool_config` / `get_int_config` / `get_str_config` / `get_str_list_config` 类型化读取函数。
+- 保留业务配置：群聊→MC 转发开关、外显名显示开关、订阅事件、双向消息黑白名单、假人过滤、RCON 管理员名单（`rcon_admin_list`，支持 `{群号}:{用户id}` 与 `{用户id}`）与指令黑白名单、传送开关与 TPA 超时、`ingame_prefix`、`at_query_account_enabled`。
+- **已移除/内联**：`html_render_enabled`（死配置）、`avatar_style`（单选项）、`mojang_*_base` 与 `ms_client_id` / `ms_login_timeout`（改为模块内默认常量），以及历史残留 `trusted_ips`、`rcon_timeout`。
 - 敏感字段（如微软 Token）严禁写入源码或日志，也不得在命令回复中回显原值。

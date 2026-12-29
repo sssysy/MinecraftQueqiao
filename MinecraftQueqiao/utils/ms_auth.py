@@ -9,8 +9,9 @@ import httpx
 
 from gsuid_core.logger import logger
 
-from .database.models import MCQQUserBind
-from ..mc_config.mc_config import mc_config
+from .database.user_bind import MCQQUserBind
+
+DEFAULT_MS_CLIENT_ID = "2591d784-2759-4ace-8858-24620f9e460b"
 
 _MS_DEVICE_CODE_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode"
 _MS_TOKEN_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
@@ -424,13 +425,6 @@ async def authenticate_minecraft(
     )
 
 
-def _get_ms_client_id() -> str:
-    raw = mc_config.get_config("ms_client_id").data
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
-    return ""
-
-
 async def refresh_ms_token(
     client_id: str,
     refresh_token: str,
@@ -511,11 +505,7 @@ async def get_user_mc_token(user_id: str) -> tuple[str | None, str | None]:
     if payload is None:
         return None, "登录态异常，请重新发送 mc登录"
 
-    client_id = _get_ms_client_id()
-    if not client_id:
-        return None, "未配置微软客户端 ID（ms_client_id），请联系管理员"
-
-    token, updated, err = await ensure_mc_token(client_id, payload)
+    token, updated, err = await ensure_mc_token(DEFAULT_MS_CLIENT_ID, payload)
     if err is not None or token is None:
         return None, err or "登录已失效，请重新发送 mc登录"
 

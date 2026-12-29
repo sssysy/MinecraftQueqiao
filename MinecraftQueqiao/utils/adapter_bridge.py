@@ -15,6 +15,7 @@ class AdapterServerStatus:
     mode: Literal["forward", "reverse"]
     enabled: bool
     connected: bool
+    chat_image_cicode: bool = False
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ def list_adapter_servers() -> tuple[list[AdapterServerStatus] | None, str | None
             mode=srv.mode,
             enabled=srv.enabled,
             connected=srv.connected,
+            chat_image_cicode=srv.chat_image_cicode,
         )
         for srv in api.list_servers()
     ]
@@ -68,6 +70,34 @@ def count_connected_servers() -> int:
     from MCAdapter.api import api
 
     return sum(1 for srv in api.list_servers() if srv.connected)
+
+
+def is_known_mc_bot(bot_id: str) -> bool:
+    if not bot_id or import_api("MCAdapter") is None:
+        return False
+    from MCAdapter.api import api
+
+    if api.is_connected(bot_id):
+        return True
+    return any(srv.bot_id == bot_id for srv in api.list_servers())
+
+
+def get_adapter_server_status(bot_id: str) -> AdapterServerStatus | None:
+    if not bot_id or import_api("MCAdapter") is None:
+        return None
+    from MCAdapter.api import api
+
+    for srv in api.list_servers():
+        if srv.bot_id == bot_id:
+            return AdapterServerStatus(
+                bot_id=srv.bot_id,
+                server_name=srv.server_name,
+                mode=srv.mode,
+                enabled=srv.enabled,
+                connected=srv.connected,
+                chat_image_cicode=srv.chat_image_cicode,
+            )
+    return None
 
 
 async def call_action(

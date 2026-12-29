@@ -111,9 +111,9 @@ async def private_message_command(bot: Bot, ev: Event) -> None:
     await bot.send(err if err is not None else (msg or "操作完成"))
 
 
-@sv_mc_query.on_command("服状态", block=True)
+@sv_mc_query.on_command(("服务器状态", "服状态"), block=True)
 async def server_status_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc服状态 [服务器]（空格请用 \\+）"
+    usage = "用法：mc服务器状态 [服务器]（空格请用 \\+）"
     tokens = split_cmd_args(ev.text)
     if len(tokens) == 0:
         server_ref: str | None = None

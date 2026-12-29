@@ -4,15 +4,14 @@ import json
 import base64
 from io import BytesIO
 from dataclasses import dataclass
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 
 import httpx
 from PIL import Image, UnidentifiedImageError
 
 from gsuid_core.logger import logger
 
-from .downloader import download_image, validate_http_url
-from ..mc_config.mc_config import mc_config
+from .downloader import download_image
 
 _FACE_BOX = (8, 8, 16, 16)
 _HAT_BOX = (40, 8, 48, 16)
@@ -36,30 +35,15 @@ class PlayerTextures:
     cape_url: str | None
 
 
-def _get_base_url(key: str, default: str) -> str:
-    raw = mc_config.get_config(key).data
-    if isinstance(raw, str):
-        validated = validate_http_url(raw.rstrip("/"))
-        if validated is not None:
-            return validated.rstrip("/")
-    return default
-
-
 def get_allowed_texture_hosts() -> frozenset[str]:
-    hosts = {"textures.minecraft.net"}
-    configured = _get_base_url("mojang_texture_base", _DEFAULT_TEXTURE_BASE)
-    hostname = urlparse(configured).hostname
-    if hostname:
-        hosts.add(hostname.lower())
-    return frozenset(hosts)
+    return frozenset({"textures.minecraft.net"})
 
 
 def rewrite_texture_url(raw_url: str) -> str:
-    base = _get_base_url("mojang_texture_base", _DEFAULT_TEXTURE_BASE)
     marker = "/texture/"
     idx = raw_url.find(marker)
     if idx >= 0:
-        return f"{base}{raw_url[idx:]}"
+        return f"{_DEFAULT_TEXTURE_BASE}{raw_url[idx:]}"
     return raw_url
 
 
@@ -162,8 +146,7 @@ async def resolve_player_uuid(player_name: str) -> str | None:
     cleaned = player_name.strip()
     if not cleaned:
         return None
-    api_base = _get_base_url("mojang_api_base", _DEFAULT_API_BASE)
-    url = f"{api_base}/users/profiles/minecraft/{quote(cleaned, safe='')}"
+    url = f"{_DEFAULT_API_BASE}/users/profiles/minecraft/{quote(cleaned, safe='')}"
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS) as client:
         data = await _get_json(client, url)
     if data is None:
@@ -175,8 +158,7 @@ async def fetch_player_textures(uuid: str) -> PlayerTextures | None:
     cleaned = uuid.strip().replace("-", "")
     if not cleaned or not cleaned.isalnum():
         return None
-    session_base = _get_base_url("mojang_session_base", _DEFAULT_SESSION_BASE)
-    url = f"{session_base}/session/minecraft/profile/{quote(cleaned, safe='')}"
+    url = f"{_DEFAULT_SESSION_BASE}/session/minecraft/profile/{quote(cleaned, safe='')}"
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS) as client:
         data = await _get_json(client, url)
     if data is None:

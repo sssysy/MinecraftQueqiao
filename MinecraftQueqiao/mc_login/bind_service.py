@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from gsuid_core.logger import logger
 
 from .login_service import cancel_pending_login
-from ..utils.database.models import MCQQUserBind
+from ..utils.database.user_bind import MCQQUserBind
 
 
 @dataclass(frozen=True)

@@ -103,9 +103,9 @@ async def unbind_player_command(bot: Bot, ev: Event) -> None:
     await bot.send(msg)
 
 
-@sv_mc_bind.on_command(("查看绑定", "查询绑定"), block=True)
+@sv_mc_bind.on_command(("查看", "查看绑定", "查询绑定"), block=True)
 async def check_player_bind_command(bot: Bot, ev: Event) -> None:
-    target_uid, is_for_other, err = _resolve_optional_target(ev, "用法：mc查看绑定 [@用户|QQ号]")
+    target_uid, is_for_other, err = _resolve_optional_target(ev, "用法：mc查看 [@用户|QQ号]")
     if err is not None:
         await bot.send(err)
         return
