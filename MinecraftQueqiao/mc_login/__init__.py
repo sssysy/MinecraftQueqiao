@@ -6,7 +6,7 @@ from gsuid_core.models import Event
 
 from .bind_service import bind_player, get_bind_info, unbind_player
 from .login_service import logout_account, start_device_login
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 from ..utils.user_select import extract_at_user_ids, get_sender_display_name
 
 sv_mc_login = SV("微软账号登录", priority=4)
@@ -15,7 +15,9 @@ sv_mc_bind = SV("Minecraft账号绑定", priority=4)
 
 def _resolve_optional_target(ev: Event, usage: str) -> tuple[str, bool, str | None]:
     at_users = extract_at_user_ids(ev)
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        return ev.user_id, False, f"{parse_err or '参数解析失败'}\n{usage}"
     if at_users:
         if tokens:
             return ev.user_id, False, f"参数传递错误\n{usage}"
@@ -23,7 +25,7 @@ def _resolve_optional_target(ev: Event, usage: str) -> tuple[str, bool, str | No
     if not tokens:
         return ev.user_id, False, None
     if len(tokens) == 1:
-        raw = decode_arg(tokens[0]).lstrip("@")
+        raw = tokens[0].lstrip("@")
         if raw.isdigit():
             return raw, True, None
     return ev.user_id, False, f"参数传递错误\n{usage}"
@@ -31,7 +33,11 @@ def _resolve_optional_target(ev: Event, usage: str) -> tuple[str, bool, str | No
 
 @sv_mc_login.on_command("登录", block=True)
 async def ms_login_command(bot: Bot, ev: Event) -> None:
-    if split_cmd_args(ev.text):
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        await bot.send(f"{parse_err or '参数解析失败'}\n用法：mc登录")
+        return
+    if tokens:
         await bot.send("参数传递错误\n用法：mc登录")
         return
     await start_device_login(bot, ev)
@@ -39,18 +45,39 @@ async def ms_login_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_login.on_command(("登出", "退出登录"), block=True)
 async def ms_logout_command(bot: Bot, ev: Event) -> None:
-    if split_cmd_args(ev.text):
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        await bot.send(f"{parse_err or '参数解析失败'}\n用法：mc登出")
+        return
+    if tokens:
         await bot.send("参数传递错误\n用法：mc登出")
         return
     msg = await logout_account(ev.user_id)
     await bot.send(msg)
 
 
-@sv_mc_bind.on_command("绑定", block=True)
+@sv_mc_bind.on_command(
+    "绑定",
+    block=True,
+    to_ai="""绑定MC游戏名到当前账号
+
+    当用户想绑定或修改自己的 Minecraft 游戏名时调用，也支持管理员代他人绑定。
+    命令前缀为 mc，如 mc绑定 Notch。
+
+    Args:
+        text: 游戏名，或 "QQ号 游戏名"（代绑需权限）；含空格请用引号包裹。
+              例如 "Notch"、'"Player One"'、"123456789 Notch"
+    """,
+    covers=["绑定MC", "绑定游戏名", "MC账号绑定", "关联游戏名"],
+    aliases=["MC·绑定游戏名", "MC·绑定账号", "MC·关联Minecraft角色"],
+)
 async def bind_player_command(bot: Bot, ev: Event) -> None:
     at_users = extract_at_user_ids(ev)
-    tokens = split_cmd_args(ev.text)
-    usage = "用法：mc绑定 <游戏名> 或 mc绑定 <@用户|QQ号> <游戏名>（空格请用 \\+）"
+    usage = "用法：mc绑定 <游戏名> 或 mc绑定 <@用户|QQ号> <游戏名>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        await bot.send(f"{parse_err or '参数解析失败'}\n{usage}")
+        return
 
     target_uid = ev.user_id
     is_for_other = False
@@ -59,17 +86,17 @@ async def bind_player_command(bot: Bot, ev: Event) -> None:
             await bot.send(f"参数传递错误\n{usage}")
             return
         target_uid = at_users[0]
-        player_name = decode_arg(tokens[0])
+        player_name = tokens[0]
         is_for_other = True
     elif len(tokens) == 1:
-        player_name = decode_arg(tokens[0])
+        player_name = tokens[0]
     elif len(tokens) == 2:
-        raw_target = decode_arg(tokens[0]).lstrip("@")
+        raw_target = tokens[0].lstrip("@")
         if not raw_target.isdigit():
             await bot.send(f"参数传递错误\n{usage}")
             return
         target_uid = raw_target
-        player_name = decode_arg(tokens[1])
+        player_name = tokens[1]
         is_for_other = True
     else:
         await bot.send(f"参数传递错误\n{usage}")
@@ -88,7 +115,21 @@ async def bind_player_command(bot: Bot, ev: Event) -> None:
     await bot.send(msg)
 
 
-@sv_mc_bind.on_command(("解绑", "解除绑定"), block=True)
+@sv_mc_bind.on_command(
+    ("解绑", "解除绑定"),
+    block=True,
+    to_ai="""解绑MC游戏名绑定记录
+
+    当用户想解除自己已绑定的 Minecraft 游戏名时调用，也支持管理员代他人解绑。
+    命令前缀为 mc，如 mc解绑。
+
+    Args:
+        text: 可选目标 QQ 号（代解绑需权限），留空解绑当前用户。
+              例如 ""、"123456789"
+    """,
+    covers=["解绑MC", "解除绑定", "取消绑定游戏名", "MC解绑"],
+    aliases=["MC·解绑游戏名", "MC·解除账号绑定"],
+)
 async def unbind_player_command(bot: Bot, ev: Event) -> None:
     target_uid, is_for_other, err = _resolve_optional_target(ev, "用法：mc解绑 [@用户|QQ号]")
     if err is not None:
@@ -103,7 +144,21 @@ async def unbind_player_command(bot: Bot, ev: Event) -> None:
     await bot.send(msg)
 
 
-@sv_mc_bind.on_command(("查看", "查看绑定", "查询绑定"), block=True)
+@sv_mc_bind.on_command(
+    ("查看", "查看绑定", "查询绑定"),
+    block=True,
+    to_ai="""查看MC游戏名绑定信息
+
+    当用户想查询自己或指定 QQ 号绑定的 Minecraft 游戏名及微软登录状态时调用。
+    命令前缀为 mc，如 mc查看。
+
+    Args:
+        text: 可选目标 QQ 号，留空查询当前用户。
+              例如 ""、"123456789"
+    """,
+    covers=["查看MC绑定", "查询绑定", "绑定信息", "我的MC游戏名", "登录状态"],
+    aliases=["MC·查看绑定", "MC·查询绑定状态", "MC·查我的游戏名"],
+)
 async def check_player_bind_command(bot: Bot, ev: Event) -> None:
     target_uid, is_for_other, err = _resolve_optional_target(ev, "用法：mc查看 [@用户|QQ号]")
     if err is not None:

@@ -10,7 +10,7 @@ from PIL import Image, UnidentifiedImageError
 from gsuid_core.logger import logger
 from gsuid_core.models import Event
 
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 from ..utils.downloader import download_image, validate_http_url
 from ..utils.mojang_api import fetch_skin_texture, fetch_player_avatar
 from ..utils.user_select import extract_at_user_ids
@@ -59,7 +59,9 @@ async def resolve_target_player_name(
     """解析查询目标：空参查本人绑定，@用户查对方绑定（受配置控制），单参直查正版名。"""
     allow_at = get_bool_config("at_query_account_enabled")
     at_users = extract_at_user_ids(ev) if allow_at else []
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        return None, f"{parse_err or '参数解析失败'}\n{cmd_usage}"
 
     if at_users:
         if tokens:
@@ -76,7 +78,7 @@ async def resolve_target_player_name(
         return bind.player_name, None
 
     if len(tokens) == 1:
-        player_name = decode_arg(tokens[0]).strip()
+        player_name = tokens[0].strip()
         if not player_name:
             return None, f"参数传递错误\n{cmd_usage}"
         return player_name, None

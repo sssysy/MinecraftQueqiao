@@ -1,1 +1,3 @@
-"""MinecraftQueqiao AI 工具定义目录（当前仅拆分纯工具函数，尚未注册 AI 运行时）。"""
+"""MinecraftQueqiao AI 工具、能力代理与知识注册入口。"""
+
+from . import agent, knowledge, poll_tools, server_tools  # noqa: F401

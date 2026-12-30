@@ -5,7 +5,7 @@ from gsuid_core.bot import Bot
 from gsuid_core.models import Event
 
 from .service import execute_rcon, add_rcon_admin, remove_rcon_admin
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 from ..utils.user_select import extract_at_user_ids
 
 sv_mc_rcon_admin = SV("MinecraftRCON管理", pm=0, priority=4)
@@ -14,7 +14,9 @@ sv_mc_rcon = SV("MinecraftRCON", priority=4)
 
 def _parse_admin_target(ev: Event, usage: str) -> tuple[str | None, str | None]:
     at_users = extract_at_user_ids(ev)
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        return None, parse_err if parse_err is not None else "参数解析失败"
     if at_users:
         if len(at_users) > 1 or tokens:
             return None, f"参数传递错误\n{usage}"
@@ -22,7 +24,7 @@ def _parse_admin_target(ev: Event, usage: str) -> tuple[str | None, str | None]:
     else:
         if len(tokens) != 1:
             return None, f"参数传递错误\n{usage}"
-        user_id = decode_arg(tokens[0]).strip()
+        user_id = tokens[0].strip()
 
     if not user_id:
         return None, f"参数传递错误\n{usage}"

@@ -3,6 +3,7 @@
 from gsuid_core.sv import SV, get_plugin_available_prefix
 from gsuid_core.bot import Bot
 from gsuid_core.models import Event
+from gsuid_core.ai_core.trigger_bridge import MockBot
 
 from .service import (
     deny_tpa,
@@ -15,7 +16,7 @@ from .service import (
     teleport_to_waypoint,
     get_player_pos_and_dimension,
 )
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 from ..mc_server.resolver import ResolvedServer, resolve_server_by_ref, resolve_target_server
 from ..utils.adapter_bridge import is_known_mc_bot, get_adapter_server_status
 from ..utils.database.user_bind import MCQQUserBind
@@ -27,7 +28,7 @@ sv_mc_tp = SV("Minecraft传送管理", priority=4)
 
 
 async def _reply(bot: Bot, ev: Event, text: str) -> None:
-    if is_known_mc_bot(ev.bot_id):
+    if is_known_mc_bot(ev.bot_id) and not isinstance(bot, MockBot):
         await bot.target_send(text, "direct", ev.user_id)
     else:
         await bot.send(text)
@@ -70,29 +71,32 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     usage = (
         f"用法：{_PREFIX}{cmd_name} [服务器] <名称>（自动读取当前位置）"
         f" | {_PREFIX}{cmd_name} <名称> <x> <y> <z>（自动读取当前维度）"
-        f" | {_PREFIX}{cmd_name} [服务器] <名称> <维度> <x> <y> <z>（空格请用 \\+）"
+        f" | {_PREFIX}{cmd_name} [服务器] <名称> <维度> <x> <y> <z>（含空格请用引号包裹）"
     )
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     ref: str | None = None
     explicit_dim: str | None = None
     explicit_coords: tuple[float, float, float] | None = None
 
     if len(tokens) == 1:
-        name = decode_arg(tokens[0])
+        name = tokens[0]
     elif len(tokens) == 2:
-        ref = decode_arg(tokens[0]).strip()
-        name = decode_arg(tokens[1])
+        ref = tokens[0].strip()
+        name = tokens[1]
     elif len(tokens) == 4:
-        name = decode_arg(tokens[0])
-        vx, err = parse_coord(decode_arg(tokens[1]), "X坐标")
+        name = tokens[0]
+        vx, err = parse_coord(tokens[1], "X坐标")
         if err is not None or vx is None:
             await _reply(bot, ev, f"{err or 'X坐标不合法'}\n{usage}")
             return
-        vy, err = parse_coord(decode_arg(tokens[2]), "Y坐标")
+        vy, err = parse_coord(tokens[2], "Y坐标")
         if err is not None or vy is None:
             await _reply(bot, ev, f"{err or 'Y坐标不合法'}\n{usage}")
             return
-        vz, err = parse_coord(decode_arg(tokens[3]), "Z坐标")
+        vz, err = parse_coord(tokens[3], "Z坐标")
         if err is not None or vz is None:
             await _reply(bot, ev, f"{err or 'Z坐标不合法'}\n{usage}")
             return
@@ -100,18 +104,18 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     elif len(tokens) in (5, 6):
         offset = 1 if len(tokens) == 6 else 0
         if offset == 1:
-            ref = decode_arg(tokens[0]).strip()
-        name = decode_arg(tokens[offset])
-        explicit_dim = decode_arg(tokens[offset + 1])
-        vx, err = parse_coord(decode_arg(tokens[offset + 2]), "X坐标")
+            ref = tokens[0].strip()
+        name = tokens[offset]
+        explicit_dim = tokens[offset + 1]
+        vx, err = parse_coord(tokens[offset + 2], "X坐标")
         if err is not None or vx is None:
             await _reply(bot, ev, f"{err or 'X坐标不合法'}\n{usage}")
             return
-        vy, err = parse_coord(decode_arg(tokens[offset + 3]), "Y坐标")
+        vy, err = parse_coord(tokens[offset + 3], "Y坐标")
         if err is not None or vy is None:
             await _reply(bot, ev, f"{err or 'Y坐标不合法'}\n{usage}")
             return
-        vz, err = parse_coord(decode_arg(tokens[offset + 4]), "Z坐标")
+        vz, err = parse_coord(tokens[offset + 4], "Z坐标")
         if err is not None or vz is None:
             await _reply(bot, ev, f"{err or 'Z坐标不合法'}\n{usage}")
             return
@@ -167,14 +171,17 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
 
 async def _handle_remove_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     cmd_name = "删除全局传送点" if is_global else "删除传送点"
-    usage = f"用法：{_PREFIX}{cmd_name} [服务器] <名称>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = f"用法：{_PREFIX}{cmd_name} [服务器] <名称>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 1:
         ref: str | None = None
-        name = decode_arg(tokens[0])
+        name = tokens[0]
     elif len(tokens) == 2:
-        ref = decode_arg(tokens[0]).strip()
-        name = decode_arg(tokens[1])
+        ref = tokens[0].strip()
+        name = tokens[1]
     else:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -221,14 +228,30 @@ async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
     await _handle_remove_waypoint(bot, ev, is_global=False)
 
 
-@sv_mc_tp.on_command("传送点列表", block=True)
+@sv_mc_tp.on_command(
+    "传送点列表",
+    block=True,
+    to_ai="""查看MC服务器可用传送点列表
+
+当用户询问 Minecraft 服务器有哪些传送点、全局传送点或个人传送点时调用（对应命令前缀 mc，需安装 MCAdapter）。
+
+Args:
+    text: 可选服务器标识（bot_id 或服名），留空查询当前默认服务器；含空格请用引号包裹。
+          例如 ""、"survival"、'"我的 生存服"'
+""",
+    covers=["传送点列表", "MC传送点", "有哪些传送点", "查看坐标点", "waypoint列表"],
+    aliases=["MC·传送点列表", "MC·查看可用传送点"],
+)
 async def list_waypoints_command(bot: Bot, ev: Event) -> None:
-    usage = f"用法：{_PREFIX}传送点列表 [服务器]（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = f"用法：{_PREFIX}传送点列表 [服务器]（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 0:
         ref: str | None = None
     elif len(tokens) == 1:
-        ref = decode_arg(tokens[0]).strip()
+        ref = tokens[0].strip()
     else:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -245,8 +268,11 @@ async def list_waypoints_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_tp.on_command("传送", block=True)
 async def teleport_command(bot: Bot, ev: Event) -> None:
-    usage = f"用法：{_PREFIX}传送 <传送点> 或 {_PREFIX}传送 [服务器] <玩家名> <传送点>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = f"用法：{_PREFIX}传送 <传送点> 或 {_PREFIX}传送 [服务器] <玩家名> <传送点>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     actor = await _try_resolve_actor_player(ev)
     if len(tokens) == 1:
         if actor is None:
@@ -255,15 +281,15 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
             return
         ref: str | None = None
         player_name = actor
-        waypoint_name = decode_arg(tokens[0])
+        waypoint_name = tokens[0]
     elif len(tokens) == 2:
         ref = None
-        player_name = decode_arg(tokens[0])
-        waypoint_name = decode_arg(tokens[1])
+        player_name = tokens[0]
+        waypoint_name = tokens[1]
     elif len(tokens) == 3:
-        ref = decode_arg(tokens[0]).strip()
-        player_name = decode_arg(tokens[1])
-        waypoint_name = decode_arg(tokens[2])
+        ref = tokens[0].strip()
+        player_name = tokens[1]
+        waypoint_name = tokens[2]
     else:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -286,7 +312,10 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
 @sv_mc_tp.on_command("tpa", block=True)
 async def tpa_command(bot: Bot, ev: Event) -> None:
     usage = f"用法：{_PREFIX}tpa <目标玩家>"
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) != 1:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -301,14 +330,17 @@ async def tpa_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    msg, tpa_err = await request_tpa(server.bot_id, requester, decode_arg(tokens[0]))
+    msg, tpa_err = await request_tpa(server.bot_id, requester, tokens[0])
     await _reply(bot, ev, tpa_err if tpa_err is not None else (msg or "操作完成"))
 
 
 @sv_mc_tp.on_command("tpaccept", block=True)
 async def tpaccept_command(bot: Bot, ev: Event) -> None:
     usage = f"用法：{_PREFIX}tpaccept [请求者]"
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) > 1:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -323,7 +355,7 @@ async def tpaccept_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    requester = decode_arg(tokens[0]) if len(tokens) == 1 else None
+    requester = tokens[0] if len(tokens) == 1 else None
     msg, tpa_err = await accept_tpa(server.bot_id, target, requester=requester)
     await _reply(bot, ev, tpa_err if tpa_err is not None else (msg or "操作完成"))
 
@@ -331,7 +363,10 @@ async def tpaccept_command(bot: Bot, ev: Event) -> None:
 @sv_mc_tp.on_command("tpdeny", block=True)
 async def tpdeny_command(bot: Bot, ev: Event) -> None:
     usage = f"用法：{_PREFIX}tpdeny [请求者]"
-    tokens = split_cmd_args(ev.text)
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) > 1:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
@@ -346,6 +381,6 @@ async def tpdeny_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    requester = decode_arg(tokens[0]) if len(tokens) == 1 else None
+    requester = tokens[0] if len(tokens) == 1 else None
     msg, tpa_err = await deny_tpa(server.bot_id, target, requester=requester)
     await _reply(bot, ev, tpa_err if tpa_err is not None else (msg or "操作完成"))

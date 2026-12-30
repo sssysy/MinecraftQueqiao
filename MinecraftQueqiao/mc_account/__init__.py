@@ -5,6 +5,7 @@ from gsuid_core.bot import Bot
 from gsuid_core.logger import logger
 from gsuid_core.models import Event
 from gsuid_core.segment import MessageSegment
+from gsuid_core.ai_core.trigger_bridge import ai_return
 
 from .service import (
     SkinVariant,
@@ -17,7 +18,7 @@ from .service import (
     extract_attached_skin_bytes,
 )
 from ..utils.ms_auth import get_user_mc_token
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 
 sv_mc_account = SV("Minecraft账号", priority=4)
 
@@ -30,7 +31,29 @@ def _parse_variant(token: str) -> SkinVariant | None:
     return None
 
 
-@sv_mc_account.on_command("头像", block=True)
+def _ai_return_player_media(player_name: str, kind: str) -> None:
+    """向 AI 注入已生成的玩家头像/皮肤图片摘要。"""
+    try:
+        ai_return(f"【MC玩家{kind}】玩家名：{player_name}，已生成正版{kind}图片。")
+    except Exception as exc:
+        logger.warning(f"[鹊桥] ai_return 玩家{kind}摘要失败: {type(exc).__name__}")
+
+
+@sv_mc_account.on_command(
+    "头像",
+    block=True,
+    to_ai="""查询MC正版玩家头像
+
+    当用户想看自己或某个 Minecraft 正版玩家的头像图片时调用。
+    留空默认查询当前用户已绑定的游戏名（命令前缀为 mc，如 mc头像 Notch）。
+
+    Args:
+        text: 可选正版玩家名，留空查询本人已绑定游戏名；含空格请用引号包裹。
+              例如 ""、"Notch"、'"Player One"'
+    """,
+    covers=["MC头像", "Minecraft头像", "玩家头像", "正版头像", "查头像"],
+    aliases=["MC·查玩家头像", "MC·获取正版头像", "MC·Minecraft头像"],
+)
 async def player_avatar_command(bot: Bot, ev: Event) -> None:
     usage = "用法：mc头像 [正版玩家名|@用户]\n空参则查询自己已绑定的游戏名"
     player_name, err = await resolve_target_player_name(ev, cmd_usage=usage)
@@ -43,10 +66,25 @@ async def player_avatar_command(bot: Bot, ev: Event) -> None:
         await bot.send(err or "获取头像失败")
         return
 
+    _ai_return_player_media(player_name, "头像")
     await bot.send(MessageSegment.image(img_bytes))
 
 
-@sv_mc_account.on_command("皮肤", block=True)
+@sv_mc_account.on_command(
+    "皮肤",
+    block=True,
+    to_ai="""查询MC正版玩家皮肤贴图
+
+    当用户想获取自己或某个 Minecraft 正版玩家的皮肤原图时调用。
+    留空默认查询当前用户已绑定的游戏名（命令前缀为 mc，如 mc皮肤 Notch）。
+
+    Args:
+        text: 可选正版玩家名，留空查询本人已绑定游戏名；含空格请用引号包裹。
+              例如 ""、"Notch"、'"Player One"'
+    """,
+    covers=["MC皮肤", "Minecraft皮肤", "玩家皮肤", "正版皮肤", "皮肤贴图", "查皮肤"],
+    aliases=["MC·查玩家皮肤", "MC·获取皮肤贴图", "MC·Minecraft皮肤"],
+)
 async def player_skin_command(bot: Bot, ev: Event) -> None:
     usage = "用法：mc皮肤 [正版玩家名|@用户]\n空参则查询自己已绑定的游戏名"
     player_name, err = await resolve_target_player_name(ev, cmd_usage=usage)
@@ -59,29 +97,33 @@ async def player_skin_command(bot: Bot, ev: Event) -> None:
         await bot.send(err or "获取皮肤失败")
         return
 
+    _ai_return_player_media(player_name, "皮肤")
     await bot.send(MessageSegment.image(img_bytes))
 
 
 @sv_mc_account.on_command("换肤", block=True)
 async def upload_skin_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc换肤 [classic|slim] [皮肤图片URL|附带图片或PNG文件]"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc换肤 [classic|slim] [皮肤图片URL|附带图片或PNG文件]（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        await bot.send(f"{parse_err or '参数解析失败'}\n{usage}")
+        return
     variant: SkinVariant = "classic"
     skin_url: str | None = None
 
     if len(tokens) == 1:
-        parsed_variant = _parse_variant(decode_arg(tokens[0]))
+        parsed_variant = _parse_variant(tokens[0])
         if parsed_variant is not None:
             variant = parsed_variant
         else:
-            skin_url = decode_arg(tokens[0])
+            skin_url = tokens[0]
     elif len(tokens) == 2:
-        parsed_variant = _parse_variant(decode_arg(tokens[0]))
+        parsed_variant = _parse_variant(tokens[0])
         if parsed_variant is None:
             await bot.send(f"参数传递错误\n{usage}")
             return
         variant = parsed_variant
-        skin_url = decode_arg(tokens[1])
+        skin_url = tokens[1]
     elif len(tokens) > 2:
         await bot.send(f"参数传递错误\n{usage}")
         return
@@ -117,9 +159,26 @@ async def upload_skin_command(bot: Bot, ev: Event) -> None:
     await bot.send(f"皮肤更换成功（模型：{variant}）")
 
 
-@sv_mc_account.on_command("重置皮肤", block=True)
+@sv_mc_account.on_command(
+    "重置皮肤",
+    block=True,
+    to_ai="""重置MC正版账号皮肤外观
+
+    当用户希望将自己已登录的微软 Minecraft 账号皮肤恢复为默认外观时调用。
+    需要用户已通过 mc登录 完成微软授权（命令前缀为 mc）。
+
+    Args:
+        text: 无需参数，留空即可
+    """,
+    covers=["重置MC皮肤", "恢复默认皮肤", "还原皮肤", "清空皮肤"],
+    aliases=["MC·重置皮肤", "MC·恢复默认皮肤"],
+)
 async def reset_skin_command(bot: Bot, ev: Event) -> None:
-    if split_cmd_args(ev.text):
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if parse_err is not None or tokens is None:
+        await bot.send(f"{parse_err or '参数解析失败'}\n用法：mc重置皮肤")
+        return
+    if tokens:
         await bot.send("参数传递错误\n用法：mc重置皮肤")
         return
 

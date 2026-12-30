@@ -13,7 +13,7 @@ from .service import (
     upsert_poll_item,
     sync_all_poll_jobs,
 )
-from ..utils.arg_parse import decode_arg, split_cmd_args
+from ..utils.arg_parse import parse_cmd_args
 
 sv_mc_poll = SV("Minecraft定时公告", pm=2, priority=4)
 
@@ -30,18 +30,21 @@ async def _on_poll_core_shutdown() -> None:
 
 @sv_mc_poll.on_command("添加公告", block=True)
 async def add_poll_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc添加公告 <名称> <间隔秒数> <内容> 或 mc添加公告 <服务器> <名称> <间隔秒数> <内容>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc添加公告 <名称> <间隔秒数> <内容> 或 mc添加公告 <服务器> <名称> <间隔秒数> <内容>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await bot.send(parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 3:
         server_ref: str | None = None
-        name = decode_arg(tokens[0])
-        raw_interval = decode_arg(tokens[1]).strip()
-        message = decode_arg(tokens[2])
+        name = tokens[0]
+        raw_interval = tokens[1].strip()
+        message = tokens[2]
     elif len(tokens) == 4:
-        server_ref = decode_arg(tokens[0])
-        name = decode_arg(tokens[1])
-        raw_interval = decode_arg(tokens[2]).strip()
-        message = decode_arg(tokens[3])
+        server_ref = tokens[0]
+        name = tokens[1]
+        raw_interval = tokens[2].strip()
+        message = tokens[3]
     else:
         await bot.send(f"参数传递错误\n{usage}")
         return
@@ -63,14 +66,17 @@ async def add_poll_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_poll.on_command("删除公告", block=True)
 async def delete_poll_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc删除公告 <名称> 或 mc删除公告 <服务器> <名称>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc删除公告 <名称> 或 mc删除公告 <服务器> <名称>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await bot.send(parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 1:
         server_ref: str | None = None
-        name = decode_arg(tokens[0])
+        name = tokens[0]
     elif len(tokens) == 2:
-        server_ref = decode_arg(tokens[0])
-        name = decode_arg(tokens[1])
+        server_ref = tokens[0]
+        name = tokens[1]
     else:
         await bot.send(f"参数传递错误\n{usage}")
         return
@@ -81,14 +87,17 @@ async def delete_poll_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_poll.on_command("开启公告", block=True)
 async def enable_poll_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc开启公告 <名称> 或 mc开启公告 <服务器> <名称>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc开启公告 <名称> 或 mc开启公告 <服务器> <名称>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await bot.send(parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 1:
         server_ref: str | None = None
-        name = decode_arg(tokens[0])
+        name = tokens[0]
     elif len(tokens) == 2:
-        server_ref = decode_arg(tokens[0])
-        name = decode_arg(tokens[1])
+        server_ref = tokens[0]
+        name = tokens[1]
     else:
         await bot.send(f"参数传递错误\n{usage}")
         return
@@ -99,14 +108,17 @@ async def enable_poll_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_poll.on_command("关闭公告", block=True)
 async def disable_poll_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc关闭公告 <名称> 或 mc关闭公告 <服务器> <名称>（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc关闭公告 <名称> 或 mc关闭公告 <服务器> <名称>（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await bot.send(parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 1:
         server_ref: str | None = None
-        name = decode_arg(tokens[0])
+        name = tokens[0]
     elif len(tokens) == 2:
-        server_ref = decode_arg(tokens[0])
-        name = decode_arg(tokens[1])
+        server_ref = tokens[0]
+        name = tokens[1]
     else:
         await bot.send(f"参数传递错误\n{usage}")
         return
@@ -117,12 +129,15 @@ async def disable_poll_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_poll.on_command("公告列表", block=True)
 async def list_poll_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc公告列表 [服务器]（空格请用 \\+）"
-    tokens = split_cmd_args(ev.text)
+    usage = "用法：mc公告列表 [服务器]（含空格请用引号包裹）"
+    tokens, parse_err = parse_cmd_args(ev.text)
+    if tokens is None:
+        await bot.send(parse_err if parse_err is not None else "参数解析失败")
+        return
     if len(tokens) == 0:
         server_ref: str | None = None
     elif len(tokens) == 1:
-        server_ref = decode_arg(tokens[0])
+        server_ref = tokens[0]
     else:
         await bot.send(f"参数传递错误\n{usage}")
         return
