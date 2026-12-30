@@ -13,10 +13,17 @@ from ..mc_tp.service import (
     add_waypoint,
     remove_waypoint,
     teleport_to_waypoint,
+    resolve_online_player,
     get_player_pos_and_dimension,
 )
 from ..mc_rcon.service import execute_rcon, is_rcon_admin, _resolve_rcon_target
 from ..utils.mc_filter import is_command_allowed
+from ..utils.user_select import (
+    PlayerIdentity,
+    get_sender_uuid,
+    normalize_player_uuid,
+    get_sender_display_name,
+)
 from ..mc_server.resolver import ResolvedServer, resolve_server_by_ref, resolve_target_server
 from ..mc_config.mc_config import get_bool_config, get_str_list_config
 from ..mc_interact.service import send_title, send_actionbar, send_broadcast, send_private_message
@@ -94,14 +101,27 @@ async def _resolve_ev_server(ev: Event, ref: str | None) -> tuple[ResolvedServer
     return await resolve_target_server(ev.group_id or "", ev.bot_id, ref=None)
 
 
-async def _resolve_actor_player(ev: Event) -> tuple[str | None, str | None]:
+async def _resolve_actor_player(ev: Event) -> tuple[PlayerIdentity | None, str | None]:
     if is_known_mc_bot(ev.bot_id):
-        name = ev.user_id.strip()
-        return (name, None) if name else (None, "未能识别当前玩家名")
+        name = get_sender_display_name(ev).strip()
+        uid = get_sender_uuid(ev)
+        if not name and uid is None:
+            return None, "未能识别当前玩家"
+        return PlayerIdentity(name=name, uuid=uid), None
     bind = await MCQQUserBind.get_by_user_id(ev.user_id)
     if bind is None or not bind.player_name.strip():
         return None, "请先使用 mc绑定 <玩家名> 绑定角色"
-    return bind.player_name.strip(), None
+    return PlayerIdentity(name=bind.player_name.strip(), uuid=normalize_player_uuid(bind.player_uuid)), None
+
+
+async def _resolve_live_actor(
+    ev: Event,
+    server_bot_id: str,
+    actor: PlayerIdentity,
+) -> tuple[PlayerIdentity | None, str | None]:
+    if is_known_mc_bot(ev.bot_id) and actor.uuid is not None:
+        return actor, None
+    return await resolve_online_player(server_bot_id, actor.name, label="玩家")
 
 
 @ai_tools(
@@ -282,14 +302,14 @@ async def add_mc_waypoint(
         return "请同时提供 x、y、z 三个坐标，或全部留空以自动读取当前位置"
 
     owner_player = ""
-    actor: str | None = None
+    actor: PlayerIdentity | None = None
     need_actor = (not is_global) or dimension is None or x is None
     if need_actor:
         actor, actor_err = await _resolve_actor_player(ev)
         if actor_err is not None or actor is None:
-            return actor_err or "未能识别当前玩家名"
+            return actor_err or "未能识别当前玩家"
         if not is_global:
-            owner_player = actor
+            owner_player = actor.key
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
@@ -297,8 +317,17 @@ async def add_mc_waypoint(
 
     if dimension is None or x is None or y is None or z is None:
         if actor is None:
-            return "未能识别当前玩家名"
-        pos_info, pos_err = await get_player_pos_and_dimension(server.bot_id, actor)
+            return "未能识别当前玩家"
+        live_actor, live_err = await _resolve_live_actor(ev, server.bot_id, actor)
+        if live_err is not None or live_actor is None:
+            return live_err or "未能识别当前在线玩家"
+        if not is_global:
+            owner_player = live_actor.key
+        pos_info, pos_err = await get_player_pos_and_dimension(
+            server.bot_id,
+            live_actor.name,
+            player_uuid=live_actor.uuid,
+        )
         if pos_err is not None or pos_info is None:
             return pos_err or "无法读取玩家当前位置"
         px, py, pz, pdim = pos_info
@@ -354,8 +383,8 @@ async def remove_mc_waypoint(
     if not is_global:
         actor, actor_err = await _resolve_actor_player(ev)
         if actor_err is not None or actor is None:
-            return actor_err or "未能识别当前玩家名"
-        owner_player = actor
+            return actor_err or "未能识别当前玩家"
+        owner_player = actor.key
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
@@ -398,22 +427,33 @@ async def teleport_mc_waypoint(
     actor, actor_err = await _resolve_actor_player(ev)
     if player_name is None:
         if actor_err is not None or actor is None:
-            return actor_err or "未能识别当前玩家名"
-        target_player = actor
+            return actor_err or "未能识别当前玩家"
+        raw_target: str | None = None
     else:
-        target_player = player_name.strip()
-        if not target_player:
-            return "玩家名不能为空"
+        raw_target = player_name.strip()
+        if not raw_target:
+            return "玩家标识不能为空"
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
         return srv_err or "未找到目标服务器"
 
+    if raw_target is None:
+        if actor is None:
+            return "未能识别当前玩家"
+        target_player, target_err = await _resolve_live_actor(ev, server.bot_id, actor)
+    else:
+        target_player, target_err = await resolve_online_player(server.bot_id, raw_target, label="目标玩家")
+    if target_err is not None or target_player is None:
+        return target_err or "未找到目标在线玩家"
+
     msg, tp_err = await teleport_to_waypoint(
         server.bot_id,
-        target_player,
+        target_player.name,
         waypoint_name,
-        actor_player=actor,
+        player_uuid=target_player.uuid,
+        actor_player=actor.name if actor is not None else None,
+        actor_uuid=actor.uuid if actor is not None else None,
         is_admin=ev.user_pm <= 2,
     )
     return tp_err if tp_err is not None else (msg or "操作完成")
@@ -442,15 +482,29 @@ async def request_mc_tpa(
     Returns:
         请求结果或错误原因。
     """
-    requester, actor_err = await _resolve_actor_player(ev)
-    if actor_err is not None or requester is None:
-        return actor_err or "未能识别当前玩家名"
+    actor, actor_err = await _resolve_actor_player(ev)
+    if actor_err is not None or actor is None:
+        return actor_err or "未能识别当前玩家"
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
         return srv_err or "未找到目标服务器"
 
-    msg, tpa_err = await request_tpa(server.bot_id, requester, target_player)
+    requester, req_err = await _resolve_live_actor(ev, server.bot_id, actor)
+    if req_err is not None or requester is None:
+        return req_err or "未能识别请求者在线玩家"
+
+    target, tgt_err = await resolve_online_player(server.bot_id, target_player, label="目标玩家")
+    if tgt_err is not None or target is None:
+        return tgt_err or "未找到目标在线玩家"
+
+    msg, tpa_err = await request_tpa(
+        server.bot_id,
+        requester.name,
+        target.name,
+        requester_uuid=requester.uuid,
+        target_uuid=target.uuid,
+    )
     return tpa_err if tpa_err is not None else (msg or "操作完成")
 
 
@@ -477,15 +531,26 @@ async def accept_mc_tpa(
     Returns:
         处理结果或错误原因。
     """
-    target, actor_err = await _resolve_actor_player(ev)
-    if actor_err is not None or target is None:
-        return actor_err or "未能识别当前玩家名"
+    actor, actor_err = await _resolve_actor_player(ev)
+    if actor_err is not None or actor is None:
+        return actor_err or "未能识别当前玩家"
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
         return srv_err or "未找到目标服务器"
 
-    msg, tpa_err = await accept_tpa(server.bot_id, target, requester=requester)
+    target, tgt_err = await _resolve_live_actor(ev, server.bot_id, actor)
+    if tgt_err is not None or target is None:
+        return tgt_err or "未能识别当前在线玩家"
+
+    req_uuid = normalize_player_uuid(requester)
+    msg, tpa_err = await accept_tpa(
+        server.bot_id,
+        target.name,
+        requester=None if req_uuid is not None else requester,
+        target_uuid=target.uuid,
+        requester_uuid=req_uuid,
+    )
     return tpa_err if tpa_err is not None else (msg or "操作完成")
 
 
@@ -512,15 +577,22 @@ async def deny_mc_tpa(
     Returns:
         处理结果或错误原因。
     """
-    target, actor_err = await _resolve_actor_player(ev)
-    if actor_err is not None or target is None:
-        return actor_err or "未能识别当前玩家名"
+    actor, actor_err = await _resolve_actor_player(ev)
+    if actor_err is not None or actor is None:
+        return actor_err or "未能识别当前玩家"
 
     server, srv_err = await _resolve_ev_server(ev, server_ref)
     if srv_err is not None or server is None:
         return srv_err or "未找到目标服务器"
 
-    msg, tpa_err = await deny_tpa(server.bot_id, target, requester=requester)
+    req_uuid = normalize_player_uuid(requester)
+    msg, tpa_err = await deny_tpa(
+        server.bot_id,
+        actor.name,
+        requester=None if req_uuid is not None else requester,
+        target_uuid=actor.uuid,
+        requester_uuid=req_uuid,
+    )
     return tpa_err if tpa_err is not None else (msg or "操作完成")
 
 

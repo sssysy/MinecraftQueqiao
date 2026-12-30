@@ -39,7 +39,7 @@ from ..utils.mc_filter import (
     match_and_trim_prefix,
     should_forward_message,
 )
-from ..utils.user_select import get_sender_display_name
+from ..utils.user_select import get_sender_uuid, get_sender_display_name
 from ..mc_config.mc_config import get_str_config, get_bool_config, get_str_list_config
 from ..utils.adapter_bridge import (
     AdapterServerStatus,
@@ -180,8 +180,9 @@ async def handle_mc_chat(ev: Event) -> int:
     if server is None:
         return 0
 
+    player_name = get_sender_display_name(ev)
     fake_rules = get_str_list_config("fake_player_filter")
-    if is_fake_player(ev.user_id, fake_rules):
+    if is_fake_player(player_name, fake_rules):
         return 0
 
     if _is_command_invocation(ev):
@@ -200,16 +201,14 @@ async def handle_mc_chat(ev: Event) -> int:
     if not should_forward_message(text, filter_list, whitelist_mode=whitelist_mode):
         return 0
 
-    player_uuid = ""
-    if isinstance(ev.sender, dict) and "uuid" in ev.sender and isinstance(ev.sender["uuid"], str):
-        player_uuid = ev.sender["uuid"]
+    player_uuid = get_sender_uuid(ev) or ""
 
     template = get_str_config("mc_to_qq_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
     message = format_chat_message(
         template,
         server_name=_resolve_server_name(server),
         server_id=server.bot_id,
-        player_name=ev.user_id,
+        player_name=player_name,
         player_uuid=player_uuid,
         text=text,
     )

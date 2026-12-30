@@ -9,13 +9,20 @@ from PIL import Image, UnidentifiedImageError
 
 from gsuid_core.logger import logger
 from gsuid_core.models import Event
+from gsuid_core.utils.database.models import CoreUser
 
 from ..utils.arg_parse import parse_cmd_args
 from ..utils.downloader import download_image, validate_http_url
-from ..utils.mojang_api import fetch_skin_texture, fetch_player_avatar
-from ..utils.user_select import extract_at_user_ids
+from ..utils.mojang_api import (
+    fetch_skin_texture,
+    fetch_player_avatar,
+    resolve_player_uuid,
+)
+from ..utils.user_select import extract_at_user_ids, normalize_player_uuid
 from ..mc_config.mc_config import get_bool_config
+from ..utils.adapter_bridge import list_adapter_servers
 from ..utils.database.user_bind import MCQQUserBind
+from ..utils.database.group_bind import MCQQBind
 
 SkinVariant = Literal["classic", "slim"]
 
@@ -249,3 +256,65 @@ async def reset_active_skin(mc_token: str) -> str | None:
     if resp.status_code >= 400:
         return _format_skin_error(resp, "重置皮肤")
     return None
+
+
+async def lookup_core_user_uuids(
+    player_name: str,
+    *,
+    group_id: str | None,
+    qq_bot_id: str,
+) -> list[tuple[str, str]]:
+    """仅从框架 CoreUser 表查询玩家名对应的有效 UUID（按最新记录倒序去重）。"""
+    clean_name = player_name.strip()
+    if not clean_name:
+        return []
+    target_lower = clean_name.lower()
+
+    server_ids: list[str] = []
+    if group_id:
+        binds = await MCQQBind.get_by_group(group_id, qq_bot_id)
+        for bind in binds:
+            if bind.server_bot_id and bind.server_bot_id not in server_ids:
+                server_ids.append(bind.server_bot_id)
+    if not server_ids:
+        for srv in list_adapter_servers():
+            if srv.bot_id and srv.bot_id not in server_ids:
+                server_ids.append(srv.bot_id)
+    if not server_ids:
+        return []
+
+    matched_rows: list[tuple[int, str, str]] = []
+    for srv_id in server_ids:
+        rows = await CoreUser.select_rows(bot_id=srv_id)
+        if not rows:
+            continue
+        for row in rows:
+            if not isinstance(row.user_name, str) or row.user_name.lower() != target_lower:
+                continue
+            uid = normalize_player_uuid(row.user_id)
+            if uid is None:
+                continue
+            row_id = row.id if isinstance(row.id, int) else 0
+            matched_rows.append((row_id, srv_id, uid))
+
+    matched_rows.sort(key=lambda item: item[0], reverse=True)
+    seen: set[tuple[str, str]] = set()
+    results: list[tuple[str, str]] = []
+    for _, srv_id, uid in matched_rows:
+        pair = (srv_id, uid)
+        if pair in seen:
+            continue
+        seen.add(pair)
+        results.append(pair)
+    return results
+
+
+async def fetch_official_uuid(player_name: str) -> tuple[str | None, str | None]:
+    clean_name = player_name.strip()
+    if not clean_name:
+        return None, "玩家名不能为空"
+    raw_uuid = await resolve_player_uuid(clean_name)
+    std_uuid = normalize_player_uuid(raw_uuid)
+    if std_uuid is None:
+        return None, f"未查询到正版玩家 {clean_name} 的 UUID\n请确认玩家名是否为正版名，或稍后重试"
+    return std_uuid, None

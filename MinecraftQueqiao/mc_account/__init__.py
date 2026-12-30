@@ -13,12 +13,16 @@ from .service import (
     fetch_avatar_png,
     reset_active_skin,
     upload_skin_by_url,
+    fetch_official_uuid,
     upload_skin_by_bytes,
+    lookup_core_user_uuids,
     resolve_target_player_name,
     extract_attached_skin_bytes,
 )
 from ..utils.ms_auth import get_user_mc_token
 from ..utils.arg_parse import parse_cmd_args
+from ..utils.user_select import get_sender_uuid
+from ..utils.adapter_bridge import is_known_mc_bot
 
 sv_mc_account = SV("Minecraft账号", priority=4)
 
@@ -194,3 +198,51 @@ async def reset_skin_command(bot: Bot, ev: Event) -> None:
 
     logger.info(f"[鹊桥] 重置皮肤成功：user={ev.user_id}")
     await bot.send("已重置皮肤为默认外观")
+
+
+@sv_mc_account.on_command("uuid", block=True)
+async def player_uuid_command(bot: Bot, ev: Event) -> None:
+    if is_known_mc_bot(ev.bot_id):
+        uid = get_sender_uuid(ev)
+        if uid is None:
+            await bot.send("没有获取到该玩家相关id")
+            return
+        await bot.send(uid)
+        return
+
+    usage = "用法：mcuuid [玩家名|@用户]\n空参则查询自己已绑定的游戏名"
+    player_name, err = await resolve_target_player_name(ev, cmd_usage=usage)
+    if err is not None or player_name is None:
+        await bot.send(err or usage)
+        return
+
+    matches = await lookup_core_user_uuids(
+        player_name,
+        group_id=ev.group_id,
+        qq_bot_id=ev.bot_id,
+    )
+    if not matches:
+        await bot.send("没有获取到该玩家相关id")
+        return
+    if len(matches) == 1:
+        await bot.send(f"{player_name} 的 UUID：{matches[0][1]}")
+        return
+    lines = [f"{player_name} 的 UUID（共 {len(matches)} 条）："]
+    for srv_id, uid in matches:
+        lines.append(f"- [{srv_id}] {uid}")
+    await bot.send("\n".join(lines))
+
+
+@sv_mc_account.on_command("正版uuid", block=True)
+async def official_uuid_command(bot: Bot, ev: Event) -> None:
+    usage = "用法：mc正版uuid [正版玩家名|@用户]\n空参则查询自己已绑定的游戏名"
+    player_name, err = await resolve_target_player_name(ev, cmd_usage=usage)
+    if err is not None or player_name is None:
+        await bot.send(err or usage)
+        return
+
+    std_uuid, lookup_err = await fetch_official_uuid(player_name)
+    if lookup_err is not None or std_uuid is None:
+        await bot.send(lookup_err or "没有获取到该玩家相关id")
+        return
+    await bot.send(f"{player_name} 的正版 UUID：{std_uuid}")

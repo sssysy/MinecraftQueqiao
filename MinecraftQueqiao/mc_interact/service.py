@@ -7,6 +7,7 @@ from ..utils.mc_events import (
     parse_player_list,
     parse_server_status,
 )
+from ..utils.user_select import normalize_player_uuid
 from ..mc_server.resolver import (
     ResolvedServer,
     format_server_label,
@@ -144,9 +145,9 @@ async def send_private_message(
     *,
     server_ref: str | None = None,
 ) -> tuple[str | None, str | None]:
-    clean_nickname = nickname.strip()
-    if not clean_nickname:
-        return None, "玩家昵称不能为空"
+    clean_target = nickname.strip()
+    if not clean_target:
+        return None, "玩家标识不能为空"
     clean_message = message.strip()
     if not clean_message:
         return None, "私聊消息不能为空"
@@ -155,16 +156,31 @@ async def send_private_message(
     if err is not None or server is None:
         return None, err or "未找到目标服务器"
 
+    target_uuid = normalize_player_uuid(clean_target)
+    target_nickname: str | None = None
+    display_name = clean_target
+    if target_uuid is None:
+        info_resp, info_err = await call_get_player(server.bot_id, nickname=clean_target)
+        if info_err is not None or info_resp is None:
+            return None, info_err or "适配器未返回有效结果"
+        info = parse_player_info(info_resp.data)
+        if info is not None:
+            target_uuid = normalize_player_uuid(info.uuid)
+            display_name = info.nickname or clean_target
+        if target_uuid is None:
+            target_nickname = clean_target
+
     resp, call_err = await call_send_private_msg(
         server.bot_id,
         clean_message,
-        nickname=clean_nickname,
+        uuid=target_uuid,
+        nickname=target_nickname,
     )
     if call_err is not None or resp is None:
         return None, call_err or "适配器未返回有效结果"
 
     logger.info(f"[鹊桥] 已发送私聊消息：bot_id={server.bot_id}")
-    return f"已向 {format_server_label(server)} 的玩家 {clean_nickname} 发送私聊", None
+    return f"已向 {format_server_label(server)} 的玩家 {display_name} 发送私聊", None
 
 
 async def query_server_status(
@@ -248,15 +264,20 @@ async def query_player_info(
     *,
     server_ref: str | None = None,
 ) -> tuple[str | None, str | None]:
-    clean_nickname = nickname.strip()
-    if not clean_nickname:
-        return None, "玩家昵称不能为空"
+    clean_target = nickname.strip()
+    if not clean_target:
+        return None, "玩家标识不能为空"
 
     server, err = await _resolve_server(group_id, qq_bot_id, server_ref)
     if err is not None or server is None:
         return None, err or "未找到目标服务器"
 
-    resp, call_err = await call_get_player(server.bot_id, nickname=clean_nickname)
+    target_uuid = normalize_player_uuid(clean_target)
+    resp, call_err = await call_get_player(
+        server.bot_id,
+        uuid=target_uuid,
+        nickname=None if target_uuid is not None else clean_target,
+    )
     if call_err is not None or resp is None:
         return None, call_err or "适配器未返回有效结果"
 
