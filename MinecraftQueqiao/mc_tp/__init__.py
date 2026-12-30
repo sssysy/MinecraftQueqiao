@@ -13,6 +13,7 @@ from .service import (
     remove_waypoint,
     format_waypoint_list,
     teleport_to_waypoint,
+    get_player_pos_and_dimension,
 )
 from ..utils.arg_parse import decode_arg, split_cmd_args
 from ..mc_server.resolver import ResolvedServer, resolve_server_by_ref, resolve_target_server
@@ -59,47 +60,114 @@ async def _resolve_actor_player(ev: Event) -> tuple[str | None, str | None]:
     return bind.player_name.strip(), None
 
 
-@sv_mc_tp_admin.on_command("添加传送点", block=True)
-async def add_waypoint_command(bot: Bot, ev: Event) -> None:
-    usage = f"用法：{_PREFIX}添加传送点 [服务器] <名称> <维度> <x> <y> <z>（空格请用 \\+）"
+async def _try_resolve_actor_player(ev: Event) -> str | None:
+    player, _ = await _resolve_actor_player(ev)
+    return player
+
+
+async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
+    cmd_name = "添加全局传送点" if is_global else "添加传送点"
+    usage = (
+        f"用法：{_PREFIX}{cmd_name} [服务器] <名称>（自动读取当前位置）"
+        f" | {_PREFIX}{cmd_name} <名称> <x> <y> <z>（自动读取当前维度）"
+        f" | {_PREFIX}{cmd_name} [服务器] <名称> <维度> <x> <y> <z>（空格请用 \\+）"
+    )
     tokens = split_cmd_args(ev.text)
-    if len(tokens) == 5:
-        ref: str | None = None
-        offset = 0
-    elif len(tokens) == 6:
+    ref: str | None = None
+    explicit_dim: str | None = None
+    explicit_coords: tuple[float, float, float] | None = None
+
+    if len(tokens) == 1:
+        name = decode_arg(tokens[0])
+    elif len(tokens) == 2:
         ref = decode_arg(tokens[0]).strip()
-        offset = 1
+        name = decode_arg(tokens[1])
+    elif len(tokens) == 4:
+        name = decode_arg(tokens[0])
+        vx, err = parse_coord(decode_arg(tokens[1]), "X坐标")
+        if err is not None or vx is None:
+            await _reply(bot, ev, f"{err or 'X坐标不合法'}\n{usage}")
+            return
+        vy, err = parse_coord(decode_arg(tokens[2]), "Y坐标")
+        if err is not None or vy is None:
+            await _reply(bot, ev, f"{err or 'Y坐标不合法'}\n{usage}")
+            return
+        vz, err = parse_coord(decode_arg(tokens[3]), "Z坐标")
+        if err is not None or vz is None:
+            await _reply(bot, ev, f"{err or 'Z坐标不合法'}\n{usage}")
+            return
+        explicit_coords = (vx, vy, vz)
+    elif len(tokens) in (5, 6):
+        offset = 1 if len(tokens) == 6 else 0
+        if offset == 1:
+            ref = decode_arg(tokens[0]).strip()
+        name = decode_arg(tokens[offset])
+        explicit_dim = decode_arg(tokens[offset + 1])
+        vx, err = parse_coord(decode_arg(tokens[offset + 2]), "X坐标")
+        if err is not None or vx is None:
+            await _reply(bot, ev, f"{err or 'X坐标不合法'}\n{usage}")
+            return
+        vy, err = parse_coord(decode_arg(tokens[offset + 3]), "Y坐标")
+        if err is not None or vy is None:
+            await _reply(bot, ev, f"{err or 'Y坐标不合法'}\n{usage}")
+            return
+        vz, err = parse_coord(decode_arg(tokens[offset + 4]), "Z坐标")
+        if err is not None or vz is None:
+            await _reply(bot, ev, f"{err or 'Z坐标不合法'}\n{usage}")
+            return
+        explicit_coords = (vx, vy, vz)
     else:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
 
-    name = decode_arg(tokens[offset])
-    dimension = decode_arg(tokens[offset + 1])
-    vx, err = parse_coord(decode_arg(tokens[offset + 2]), "X坐标")
-    if err is not None or vx is None:
-        await _reply(bot, ev, f"{err or 'X坐标不合法'}\n{usage}")
-        return
-    vy, err = parse_coord(decode_arg(tokens[offset + 3]), "Y坐标")
-    if err is not None or vy is None:
-        await _reply(bot, ev, f"{err or 'Y坐标不合法'}\n{usage}")
-        return
-    vz, err = parse_coord(decode_arg(tokens[offset + 4]), "Z坐标")
-    if err is not None or vz is None:
-        await _reply(bot, ev, f"{err or 'Z坐标不合法'}\n{usage}")
-        return
+    owner_player = ""
+    if not is_global or explicit_dim is None or explicit_coords is None:
+        actor, actor_err = await _resolve_actor_player(ev)
+        if actor_err is not None or actor is None:
+            await _reply(bot, ev, actor_err or "未能识别当前玩家名")
+            return
+        if not is_global:
+            owner_player = actor
+    else:
+        actor = None
 
     server, srv_err = await _resolve_ev_server(ev, ref)
     if srv_err is not None or server is None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    msg, add_err = await add_waypoint(server.bot_id, name, dimension, vx, vy, vz, creator=ev.user_id)
+    if explicit_dim is None or explicit_coords is None:
+        if actor is None:
+            await _reply(bot, ev, "未能识别当前玩家名")
+            return
+        pos_info, pos_err = await get_player_pos_and_dimension(server.bot_id, actor)
+        if pos_err is not None or pos_info is None:
+            await _reply(bot, ev, pos_err or "无法读取玩家当前位置")
+            return
+        px, py, pz, pdim = pos_info
+        dimension = explicit_dim if explicit_dim is not None else pdim
+        vx, vy, vz = explicit_coords if explicit_coords is not None else (px, py, pz)
+    else:
+        dimension = explicit_dim
+        vx, vy, vz = explicit_coords
+
+    msg, add_err = await add_waypoint(
+        server.bot_id,
+        name,
+        dimension,
+        vx,
+        vy,
+        vz,
+        creator=ev.user_id,
+        is_global=is_global,
+        owner_player=owner_player,
+    )
     await _reply(bot, ev, add_err if add_err is not None else (msg or "操作完成"))
 
 
-@sv_mc_tp_admin.on_command("删除传送点", block=True)
-async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
-    usage = f"用法：{_PREFIX}删除传送点 [服务器] <名称>（空格请用 \\+）"
+async def _handle_remove_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
+    cmd_name = "删除全局传送点" if is_global else "删除传送点"
+    usage = f"用法：{_PREFIX}{cmd_name} [服务器] <名称>（空格请用 \\+）"
     tokens = split_cmd_args(ev.text)
     if len(tokens) == 1:
         ref: str | None = None
@@ -111,13 +179,46 @@ async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, f"参数传递错误\n{usage}")
         return
 
+    owner_player = ""
+    if not is_global:
+        actor, actor_err = await _resolve_actor_player(ev)
+        if actor_err is not None or actor is None:
+            await _reply(bot, ev, actor_err or "未能识别当前玩家名")
+            return
+        owner_player = actor
+
     server, srv_err = await _resolve_ev_server(ev, ref)
     if srv_err is not None or server is None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    msg, del_err = await remove_waypoint(server.bot_id, name)
+    msg, del_err = await remove_waypoint(
+        server.bot_id,
+        name,
+        is_global=is_global,
+        owner_player=owner_player,
+    )
     await _reply(bot, ev, del_err if del_err is not None else (msg or "操作完成"))
+
+
+@sv_mc_tp_admin.on_command("添加全局传送点", block=True)
+async def add_global_waypoint_command(bot: Bot, ev: Event) -> None:
+    await _handle_add_waypoint(bot, ev, is_global=True)
+
+
+@sv_mc_tp_admin.on_command("删除全局传送点", block=True)
+async def remove_global_waypoint_command(bot: Bot, ev: Event) -> None:
+    await _handle_remove_waypoint(bot, ev, is_global=True)
+
+
+@sv_mc_tp.on_command("添加传送点", block=True)
+async def add_waypoint_command(bot: Bot, ev: Event) -> None:
+    await _handle_add_waypoint(bot, ev, is_global=False)
+
+
+@sv_mc_tp.on_command("删除传送点", block=True)
+async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
+    await _handle_remove_waypoint(bot, ev, is_global=False)
 
 
 @sv_mc_tp.on_command("传送点列表", block=True)
@@ -137,22 +238,23 @@ async def list_waypoints_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    msg, list_err = await format_waypoint_list(server.bot_id)
-    await _reply(bot, ev, list_err if list_err is not None else (msg or "当前服务器暂无传送点"))
+    actor = await _try_resolve_actor_player(ev)
+    msg, list_err = await format_waypoint_list(server.bot_id, owner_player=actor or "")
+    await _reply(bot, ev, list_err if list_err is not None else (msg or "当前服务器暂无可用传送点"))
 
 
 @sv_mc_tp.on_command("传送", block=True)
 async def teleport_command(bot: Bot, ev: Event) -> None:
-    is_mc = is_known_mc_bot(ev.bot_id)
-    usage = (
-        f"用法：{_PREFIX}传送 <传送点> 或 {_PREFIX}传送 [服务器] <玩家名> <传送点>（空格请用 \\+）"
-        if is_mc
-        else f"用法：{_PREFIX}传送 [服务器] <玩家名> <传送点>（空格请用 \\+）"
-    )
+    usage = f"用法：{_PREFIX}传送 <传送点> 或 {_PREFIX}传送 [服务器] <玩家名> <传送点>（空格请用 \\+）"
     tokens = split_cmd_args(ev.text)
-    if len(tokens) == 1 and is_mc:
+    actor = await _try_resolve_actor_player(ev)
+    if len(tokens) == 1:
+        if actor is None:
+            _, actor_err = await _resolve_actor_player(ev)
+            await _reply(bot, ev, actor_err or "未能识别当前玩家名")
+            return
         ref: str | None = None
-        player_name = ev.user_id.strip()
+        player_name = actor
         waypoint_name = decode_arg(tokens[0])
     elif len(tokens) == 2:
         ref = None
@@ -171,7 +273,13 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    msg, tp_err = await teleport_to_waypoint(server.bot_id, player_name, waypoint_name)
+    msg, tp_err = await teleport_to_waypoint(
+        server.bot_id,
+        player_name,
+        waypoint_name,
+        actor_player=actor,
+        is_admin=ev.user_pm <= 2,
+    )
     await _reply(bot, ev, tp_err if tp_err is not None else (msg or "操作完成"))
 
 

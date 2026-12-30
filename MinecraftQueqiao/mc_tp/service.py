@@ -18,6 +18,12 @@ _PREFIX = get_plugin_available_prefix("MinecraftQueqiao")
 _PLAYER_NAME_RE = re.compile(r"\A[A-Za-z0-9_]{1,32}\Z")
 _DIMENSION_RE = re.compile(r"\A[a-z0-9_]+:[a-z0-9_./-]+\Z")
 _SHORT_DIMENSIONS = frozenset({"overworld", "the_nether", "the_end"})
+_POS_PATTERN = re.compile(
+    r"\[\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[dfDF]?\s*,\s*"
+    r"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[dfDF]?\s*,\s*"
+    r"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[dfDF]?\s*\]"
+)
+_NBT_DIM_PATTERN = re.compile(r'"([a-z0-9_]+:[a-z0-9_./-]+)"')
 
 tpa_manager = TpaManager()
 
@@ -89,11 +95,62 @@ def _format_coord(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
 
 
+def _scope_label(is_global: bool) -> str:
+    return "全局" if is_global else "私有"
+
+
 async def _notify_player(server_bot_id: str, player_name: str, message: str) -> tuple[bool, str | None]:
     result, err = await call_send_private_msg(server_bot_id, message, nickname=player_name)
     if err is not None or result is None:
         return False, err or "私聊消息发送失败"
     return True, None
+
+
+async def get_player_pos_and_dimension(
+    server_bot_id: str,
+    player_name: str,
+) -> tuple[tuple[float, float, float, str] | None, str | None]:
+    srv, err = _validate_server_bot_id(server_bot_id)
+    if err is not None or srv is None:
+        return None, err or "服务器标识不能为空"
+
+    player, err = _validate_player_name(player_name)
+    if err is not None or player is None:
+        return None, err or "玩家名不合法"
+
+    pos_out, rcon_err = await call_send_rcon_command(srv, f"data get entity {player} Pos")
+    if rcon_err is not None:
+        return None, f"读取玩家坐标失败：{rcon_err}"
+    if not pos_out or "No entity was found" in pos_out or "未找到实体" in pos_out:
+        return None, f"未检测到玩家 {player} 在线"
+
+    match = _POS_PATTERN.search(pos_out)
+    if match is None:
+        logger.warning(f"[鹊桥] [{srv}] 无法解析玩家 {player} 坐标输出: {pos_out}")
+        return None, "无法解析玩家当前坐标"
+
+    vx, x_err = parse_coord(match.group(1), "X坐标")
+    vy, y_err = parse_coord(match.group(2), "Y坐标")
+    vz, z_err = parse_coord(match.group(3), "Z坐标")
+    if x_err is not None or vx is None or y_err is not None or vy is None or z_err is not None or vz is None:
+        return None, x_err or y_err or z_err or "玩家坐标数据异常"
+
+    dim_out, dim_err = await call_send_rcon_command(srv, f"data get entity {player} Dimension")
+    if dim_err is not None:
+        return None, f"读取玩家维度失败：{dim_err}"
+    if not dim_out:
+        return None, "无法读取玩家当前维度"
+
+    dim_match = _NBT_DIM_PATTERN.search(dim_out)
+    if dim_match is None:
+        logger.warning(f"[鹊桥] [{srv}] 无法解析玩家 {player} 维度输出: {dim_out}")
+        return None, "无法解析玩家当前维度"
+
+    dim, valid_dim_err = _validate_dimension(dim_match.group(1))
+    if valid_dim_err is not None or dim is None:
+        return None, valid_dim_err or "玩家维度数据异常"
+
+    return (round(vx, 1), round(vy, 1), round(vz, 1), dim), None
 
 
 async def add_waypoint(
@@ -104,6 +161,9 @@ async def add_waypoint(
     y: float,
     z: float,
     creator: str = "",
+    *,
+    is_global: bool = True,
+    owner_player: str = "",
 ) -> tuple[str | None, str | None]:
     srv, err = _validate_server_bot_id(server_bot_id)
     if err is not None or srv is None:
@@ -127,13 +187,36 @@ async def add_waypoint(
     if err is not None or vz is None:
         return None, err or "Z坐标不合法"
 
-    status = await MCQQWaypoint.upsert_waypoint(srv, wp_name, dim, vx, vy, vz, creator=creator)
+    scoped_owner = ""
+    if not is_global:
+        clean_owner, owner_err = _validate_player_name(owner_player, "归属玩家名")
+        if owner_err is not None or clean_owner is None:
+            return None, owner_err or "归属玩家名不合法"
+        scoped_owner = clean_owner
+
+    status = await MCQQWaypoint.upsert_waypoint(
+        srv,
+        wp_name,
+        dim,
+        vx,
+        vy,
+        vz,
+        creator=creator,
+        is_global=is_global,
+        owner_player=scoped_owner,
+    )
     action_label = "已添加" if status == "created" else "已更新"
     coords = f"{_format_coord(vx)} {_format_coord(vy)} {_format_coord(vz)}"
-    return f"{action_label}传送点 {wp_name}：{dim} ({coords})", None
+    return f"{action_label}{_scope_label(is_global)}传送点 {wp_name}：{dim} ({coords})", None
 
 
-async def remove_waypoint(server_bot_id: str, name: str) -> tuple[str | None, str | None]:
+async def remove_waypoint(
+    server_bot_id: str,
+    name: str,
+    *,
+    is_global: bool = True,
+    owner_player: str = "",
+) -> tuple[str | None, str | None]:
     srv, err = _validate_server_bot_id(server_bot_id)
     if err is not None or srv is None:
         return None, err or "服务器标识不能为空"
@@ -142,26 +225,50 @@ async def remove_waypoint(server_bot_id: str, name: str) -> tuple[str | None, st
     if err is not None or wp_name is None:
         return None, err or "传送点名称不合法"
 
-    deleted = await MCQQWaypoint.delete_waypoint(srv, wp_name)
+    scoped_owner = ""
+    if not is_global:
+        clean_owner, owner_err = _validate_player_name(owner_player, "归属玩家名")
+        if owner_err is not None or clean_owner is None:
+            return None, owner_err or "归属玩家名不合法"
+        scoped_owner = clean_owner
+
+    deleted = await MCQQWaypoint.delete_waypoint(
+        srv,
+        wp_name,
+        is_global=is_global,
+        owner_player=scoped_owner,
+    )
+    label = _scope_label(is_global)
     if not deleted:
-        return None, f"未找到传送点：{wp_name}"
-    return f"已删除传送点：{wp_name}", None
+        return None, f"未找到{label}传送点：{wp_name}"
+    return f"已删除{label}传送点：{wp_name}", None
 
 
-async def format_waypoint_list(server_bot_id: str) -> tuple[str | None, str | None]:
+async def format_waypoint_list(
+    server_bot_id: str,
+    *,
+    owner_player: str = "",
+) -> tuple[str | None, str | None]:
     srv, err = _validate_server_bot_id(server_bot_id)
     if err is not None or srv is None:
         return None, err or "服务器标识不能为空"
 
-    rows = await MCQQWaypoint.list_by_server(srv)
+    clean_owner = ""
+    if owner_player.strip():
+        validated, _ = _validate_player_name(owner_player.strip(), "归属玩家名")
+        if validated is not None:
+            clean_owner = validated
+
+    rows = await MCQQWaypoint.list_accessible(srv, owner_player=clean_owner)
     if not rows:
-        return "当前服务器暂无传送点", None
+        return "当前服务器暂无可用传送点", None
 
     lines = ["传送点列表："]
     for wp in rows:
         coords = f"{_format_coord(wp.x)} {_format_coord(wp.y)} {_format_coord(wp.z)}"
-        creator_suffix = f" (创建者: {wp.creator})" if wp.creator else ""
-        lines.append(f"- {wp.name} | {wp.dimension} | {coords}{creator_suffix}")
+        tag = _scope_label(wp.is_global)
+        creator_suffix = f" (创建者: {wp.creator})" if wp.is_global and wp.creator else ""
+        lines.append(f"- [{tag}] {wp.name} | {wp.dimension} | {coords}{creator_suffix}")
     return "\n".join(lines), None
 
 
@@ -169,6 +276,9 @@ async def teleport_to_waypoint(
     server_bot_id: str,
     player_name: str,
     waypoint_name: str,
+    *,
+    actor_player: str | None = None,
+    is_admin: bool = False,
 ) -> tuple[str | None, str | None]:
     if not _is_tp_enabled():
         return None, "传送功能已关闭"
@@ -185,7 +295,9 @@ async def teleport_to_waypoint(
     if err is not None or wp_name is None:
         return None, err or "传送点名称不合法"
 
-    wp = await MCQQWaypoint.get_by_name(srv, wp_name)
+    # 非管理员指定他人时仅允许使用全局点，防止读取他人私有传送点。
+    owner_lookup = player if (is_admin or (actor_player is not None and actor_player == player)) else ""
+    wp = await MCQQWaypoint.get_accessible(srv, wp_name, owner_player=owner_lookup)
     if wp is None:
         return None, f"未找到传送点：{wp_name}"
 
@@ -210,7 +322,7 @@ async def teleport_to_waypoint(
     _, rcon_err = await call_send_rcon_command(srv, command)
     if rcon_err is not None:
         return None, f"传送失败：{rcon_err}"
-    return f"已将 {player} 传送至 {wp.name}（{dim} {fx} {fy} {fz}）", None
+    return f"已将 {player} 传送至 [{_scope_label(wp.is_global)}]{wp.name}（{dim} {fx} {fy} {fz}）", None
 
 
 async def request_tpa(

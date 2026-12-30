@@ -6,6 +6,7 @@ from sqlmodel import Field, col, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gsuid_core.webconsole.mount_app import PageSchema, GsAdminModel, site
+from gsuid_core.utils.database.startup import exec_list
 from gsuid_core.utils.database.base_models import (
     BaseIDModel,
     with_session,
@@ -22,6 +23,7 @@ class MCQQPoll(BaseIDModel, table=True):
     name: str = Field(default="", index=True, title="公告名称")
     message: str = Field(default="", title="公告内容")
     interval_seconds: int = Field(default=3600, title="间隔秒数")
+    schedule_rule: str = Field(default="", title="调度规则")
     enabled: bool = Field(default=True, title="启用状态")
 
     @classmethod
@@ -64,6 +66,7 @@ class MCQQPoll(BaseIDModel, table=True):
         message: str,
         interval_seconds: int = 3600,
         enabled: bool = True,
+        schedule_rule: str = "",
     ) -> Literal["created", "updated"]:
         stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id, col(cls.name) == name).order_by(col(cls.id))
         rows = list((await session.execute(stmt)).scalars().all())
@@ -71,6 +74,7 @@ class MCQQPoll(BaseIDModel, table=True):
             target = rows[0]
             target.message = message
             target.interval_seconds = interval_seconds
+            target.schedule_rule = schedule_rule
             target.enabled = enabled
             session.add(target)
             for duplicate in rows[1:]:
@@ -83,6 +87,7 @@ class MCQQPoll(BaseIDModel, table=True):
                 name=name,
                 message=message,
                 interval_seconds=interval_seconds,
+                schedule_rule=schedule_rule,
                 enabled=enabled,
             )
         )
@@ -143,3 +148,6 @@ class MCQQPollAdmin(GsAdminModel):
     pk_name = "id"
     page_schema = PageSchema(label="定时公告表", icon="fa fa-clock-o")
     model = MCQQPoll
+
+
+exec_list.append("ALTER TABLE mcqqpoll ADD COLUMN schedule_rule TEXT DEFAULT ''")

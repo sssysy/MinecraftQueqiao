@@ -23,10 +23,10 @@ from ..utils.render.draw_my_capes import draw_my_capes_pil
 sv_mc_capes = SV("披风管理", priority=4)
 
 
-@sv_mc_capes.on_command(("我的披风", "披风列表"), block=True)
+@sv_mc_capes.on_command(("我的披风", "披风列表", "披风"), block=True)
 async def my_capes_command(bot: Bot, ev: Event) -> None:
     if split_cmd_args(ev.text):
-        await bot.send("参数传递错误\n用法：mc我的披风 / mc披风列表")
+        await bot.send("参数传递错误\n用法：mc我的披风 / mc披风列表 / mc披风")
         return
 
     allow_at = get_bool_config("at_query_account_enabled")
