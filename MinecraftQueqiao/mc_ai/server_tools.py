@@ -32,7 +32,6 @@ from ..utils.database.user_bind import MCQQUserBind
 
 
 def _adapter_visible(ctx: RunContext[ToolContext]) -> bool:
-    _ = ctx
     return is_adapter_available()
 
 

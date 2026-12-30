@@ -16,7 +16,6 @@ from ..utils.adapter_bridge import is_adapter_available
 
 
 def _adapter_visible(ctx: RunContext[ToolContext]) -> bool:
-    _ = ctx
     return is_adapter_available()
 
 
