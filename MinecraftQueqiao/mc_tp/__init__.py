@@ -86,6 +86,17 @@ async def _resolve_live_actor(
     return await resolve_online_player(server_bot_id, actor.name, label="玩家")
 
 
+async def _resolve_waypoint_owner_key(
+    ev: Event,
+    server_bot_id: str,
+    actor: PlayerIdentity,
+) -> str:
+    if actor.uuid is not None:
+        return actor.key
+    live_actor, _ = await _resolve_live_actor(ev, server_bot_id, actor)
+    return live_actor.key if live_actor is not None else actor.key
+
+
 async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     cmd_name = "添加全局传送点" if is_global else "添加传送点"
     usage = (
@@ -183,7 +194,10 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     else:
         dimension = explicit_dim
         vx, vy, vz = explicit_coords
+        if not is_global and actor is not None:
+            owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
+    creator = get_sender_display_name(ev) if is_known_mc_bot(ev.bot_id) else ev.user_id
     msg, add_err = await add_waypoint(
         server.bot_id,
         name,
@@ -191,7 +205,7 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
         vx,
         vy,
         vz,
-        creator=ev.user_id,
+        creator=creator,
         is_global=is_global,
         owner_player=owner_player,
     )
@@ -216,17 +230,20 @@ async def _handle_remove_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> No
         return
 
     owner_player = ""
+    actor: PlayerIdentity | None = None
     if not is_global:
         actor, actor_err = await _resolve_actor_player(ev)
         if actor_err is not None or actor is None:
             await _reply(bot, ev, actor_err or "未能识别当前玩家")
             return
-        owner_player = actor.key
 
     server, srv_err = await _resolve_ev_server(ev, ref)
     if srv_err is not None or server is None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
+
+    if not is_global and actor is not None:
+        owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
     msg, del_err = await remove_waypoint(
         server.bot_id,
@@ -291,7 +308,8 @@ async def list_waypoints_command(bot: Bot, ev: Event) -> None:
         return
 
     actor = await _try_resolve_actor_player(ev)
-    msg, list_err = await format_waypoint_list(server.bot_id, owner_player=actor.key if actor is not None else "")
+    owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor) if actor is not None else ""
+    msg, list_err = await format_waypoint_list(server.bot_id, owner_player=owner_player)
     await _reply(bot, ev, list_err if list_err is not None else (msg or "当前服务器暂无可用传送点"))
 
 
@@ -339,13 +357,18 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, target_err or "未找到目标在线玩家")
         return
 
+    actor_uuid: str | None = actor.uuid if actor is not None else None
+    if actor is not None and actor_uuid is None:
+        if raw_target is None or actor.name.lower() == target.name.lower():
+            actor_uuid = target.uuid
+
     msg, tp_err = await teleport_to_waypoint(
         server.bot_id,
         target.name,
         waypoint_name,
         player_uuid=target.uuid,
         actor_player=actor.name if actor is not None else None,
-        actor_uuid=actor.uuid if actor is not None else None,
+        actor_uuid=actor_uuid,
         is_admin=ev.user_pm <= 2,
     )
     await _reply(bot, ev, tp_err if tp_err is not None else (msg or "操作完成"))
@@ -451,13 +474,15 @@ async def tpdeny_command(bot: Bot, ev: Event) -> None:
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
+    live_target, _ = await _resolve_live_actor(ev, server.bot_id, actor)
+    resolved_target = live_target if live_target is not None else actor
     raw_req = tokens[0] if len(tokens) == 1 else None
     req_uuid = normalize_player_uuid(raw_req)
     msg, tpa_err = await deny_tpa(
         server.bot_id,
-        actor.name,
+        resolved_target.name,
         requester=None if req_uuid is not None else raw_req,
-        target_uuid=actor.uuid,
+        target_uuid=resolved_target.uuid,
         requester_uuid=req_uuid,
     )
     await _reply(bot, ev, tpa_err if tpa_err is not None else (msg or "操作完成"))

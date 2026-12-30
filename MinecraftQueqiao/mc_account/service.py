@@ -277,9 +277,11 @@ async def lookup_core_user_uuids(
             if bind.server_bot_id and bind.server_bot_id not in server_ids:
                 server_ids.append(bind.server_bot_id)
     if not server_ids:
-        for srv in list_adapter_servers():
-            if srv.bot_id and srv.bot_id not in server_ids:
-                server_ids.append(srv.bot_id)
+        servers, _ = list_adapter_servers()
+        if servers is not None:
+            for srv in servers:
+                if srv.bot_id and srv.bot_id not in server_ids:
+                    server_ids.append(srv.bot_id)
     if not server_ids:
         return []
 
