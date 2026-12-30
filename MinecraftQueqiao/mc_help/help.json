@@ -108,9 +108,9 @@
     "need_adapter": true,
     "data": [
       {
-        "name": "绑定服务器",
+        "name": "连接",
         "desc": "",
-        "eg": "绑定服务器",
+        "eg": "连接",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
@@ -118,9 +118,9 @@
         "need_admin": true
       },
       {
-        "name": "解绑服务器",
+        "name": "断开",
         "desc": "",
-        "eg": "解绑服务器",
+        "eg": "断开",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,

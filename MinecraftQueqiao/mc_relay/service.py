@@ -26,6 +26,11 @@ from .formatter import (
     format_achievement_message,
 )
 from ..utils.mc_events import (
+    McPlayerJoinEvent,
+    McPlayerQuitEvent,
+    McPlayerDeathEvent,
+    McPlayerCommandEvent,
+    McPlayerAchievementEvent,
     parse_player_join,
     parse_player_quit,
     parse_player_death,
@@ -119,6 +124,8 @@ async def deliver_to_bound_groups(server_bot_id: str, message: str) -> int:
     mc_bot_ids = {srv.bot_id for srv in raw_servers} if raw_servers is not None else set()
     delivered = 0
     for bind in binds:
+        if bind.group_id and bind.qq_bot_id == bind.group_id and _is_mc_bot(bind.group_id, mc_bot_ids):
+            continue
         target = _select_group_target(bind, mc_bot_ids)
         if target is None:
             logger.warning(f"[鹊桥] 未找到可用群聊连接，跳过转发: group={bind.group_id}")
@@ -135,6 +142,41 @@ async def deliver_to_bound_groups(server_bot_id: str, message: str) -> int:
             )
         except (OSError, RuntimeError, TimeoutError) as exc:
             logger.warning(f"[鹊桥] 转发消息到群聊失败 [{bind.group_id}]: {exc}")
+            continue
+        delivered += 1
+    return delivered
+
+
+async def deliver_to_connected_servers(source_bot_id: str, message: str) -> int:
+    if not get_bool_config("mc_to_mc_enabled", default=False):
+        return 0
+
+    raw_servers, _ = list_adapter_servers()
+    if raw_servers is None:
+        return 0
+    mc_bot_ids = {srv.bot_id for srv in raw_servers}
+
+    outgoing_binds = await MCQQBind.get_by_group(source_bot_id, source_bot_id)
+    incoming_binds = await MCQQBind.get_groups_by_server(source_bot_id)
+
+    targets: list[str] = []
+    seen: set[str] = {source_bot_id}
+    for bind in outgoing_binds:
+        tid = bind.server_bot_id
+        if tid and tid not in seen and _is_mc_bot(tid, mc_bot_ids):
+            seen.add(tid)
+            targets.append(tid)
+    for bind in incoming_binds:
+        tid = bind.group_id
+        if tid and bind.qq_bot_id == tid and tid not in seen and _is_mc_bot(tid, mc_bot_ids):
+            seen.add(tid)
+            targets.append(tid)
+
+    delivered = 0
+    for target_bot_id in targets:
+        result, err = await call_broadcast(target_bot_id, message)
+        if err is not None or result is None:
+            logger.warning(f"[鹊桥] 转发消息到 MC 服务器失败 [{target_bot_id}]: {err or '未知错误'}")
             continue
         delivered += 1
     return delivered
@@ -204,15 +246,51 @@ async def handle_mc_chat(ev: Event) -> int:
     player_uuid = get_sender_uuid(ev) or ""
 
     template = get_str_config("mc_to_qq_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
-    message = format_chat_message(
+    server_name = _resolve_server_name(server)
+    qq_message = format_chat_message(
         template,
-        server_name=_resolve_server_name(server),
+        server_name=server_name,
         server_id=server.bot_id,
         player_name=player_name,
         player_uuid=player_uuid,
         text=text,
     )
-    return await deliver_to_bound_groups(ev.bot_id, message)
+    delivered = await deliver_to_bound_groups(ev.bot_id, qq_message)
+    if get_bool_config("mc_to_mc_enabled", default=False):
+        mc_template = get_str_config("mc_to_mc_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
+        mc_message = format_chat_message(
+            mc_template,
+            server_name=server_name,
+            server_id=server.bot_id,
+            player_name=player_name,
+            player_uuid=player_uuid,
+            text=text,
+        )
+        delivered += await deliver_to_connected_servers(ev.bot_id, mc_message)
+    return delivered
+
+
+ParsedMetaEvent = (
+    McPlayerJoinEvent | McPlayerQuitEvent | McPlayerDeathEvent | McPlayerAchievementEvent | McPlayerCommandEvent
+)
+
+
+def _format_meta_event(
+    parsed: ParsedMetaEvent,
+    template: str,
+    *,
+    server_name: str,
+    server_id: str,
+) -> str:
+    if isinstance(parsed, McPlayerJoinEvent):
+        return format_join_message(template, parsed, server_name=server_name, server_id=server_id)
+    if isinstance(parsed, McPlayerQuitEvent):
+        return format_quit_message(template, parsed, server_name=server_name, server_id=server_id)
+    if isinstance(parsed, McPlayerDeathEvent):
+        return format_death_message(template, parsed, server_name=server_name, server_id=server_id)
+    if isinstance(parsed, McPlayerAchievementEvent):
+        return format_achievement_message(template, parsed, server_name=server_name, server_id=server_id)
+    return format_command_message(template, parsed, server_name=server_name, server_id=server_id)
 
 
 async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> int:
@@ -242,12 +320,7 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_join.player.nickname, fake_rules):
             return 0
-        message = format_join_message(
-            template,
-            parsed_join,
-            server_name=server_name,
-            server_id=server_id,
-        )
+        parsed_event: ParsedMetaEvent = parsed_join
     elif meta_type == "mc_player_quit":
         parsed_quit = parse_player_quit(data)
         if parsed_quit is None:
@@ -255,12 +328,7 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_quit.player.nickname, fake_rules):
             return 0
-        message = format_quit_message(
-            template,
-            parsed_quit,
-            server_name=server_name,
-            server_id=server_id,
-        )
+        parsed_event = parsed_quit
     elif meta_type == "mc_player_death":
         parsed_death = parse_player_death(data)
         if parsed_death is None:
@@ -268,12 +336,7 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_death.player.nickname, fake_rules):
             return 0
-        message = format_death_message(
-            template,
-            parsed_death,
-            server_name=server_name,
-            server_id=server_id,
-        )
+        parsed_event = parsed_death
     elif meta_type == "mc_player_achievement":
         parsed_ach = parse_player_achievement(data)
         if parsed_ach is None:
@@ -281,12 +344,7 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
             return 0
         if is_fake_player(parsed_ach.player.nickname, fake_rules):
             return 0
-        message = format_achievement_message(
-            template,
-            parsed_ach,
-            server_name=server_name,
-            server_id=server_id,
-        )
+        parsed_event = parsed_ach
     elif meta_type == "mc_player_command":
         parsed_cmd = parse_player_command(data)
         if parsed_cmd is None:
@@ -299,16 +357,27 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
         filter_list = get_str_list_config("mc_to_qq_filter_list")
         if not should_forward_message(parsed_cmd.command, filter_list, whitelist_mode=whitelist_mode):
             return 0
-        message = format_command_message(
-            template,
-            parsed_cmd,
-            server_name=server_name,
-            server_id=server_id,
-        )
+        parsed_event = parsed_cmd
     else:
         return 0
 
-    return await deliver_to_bound_groups(server_bot_id, message)
+    qq_message = _format_meta_event(
+        parsed_event,
+        template,
+        server_name=server_name,
+        server_id=server_id,
+    )
+    delivered = await deliver_to_bound_groups(server_bot_id, qq_message)
+    if get_bool_config("mc_to_mc_enabled", default=False):
+        mc_template = get_str_config("mc_to_mc_format", "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}")
+        mc_message = _format_meta_event(
+            parsed_event,
+            mc_template,
+            server_name=server_name,
+            server_id=server_id,
+        )
+        delivered += await deliver_to_connected_servers(server_bot_id, mc_message)
+    return delivered
 
 
 def _extract_http_url(data: object) -> str:

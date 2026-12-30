@@ -73,6 +73,21 @@ CONFIG_DEFAULT: dict[str, GSC] = {
         "过滤假人/Bot 的精确玩家名列表（r: 开头表示正则）",
         [],
     ),
+    "divider_relay_mc_to_mc": GsDivider(
+        "MC 到 MC 转发",
+        "MC 服务器间直连互通的消息与事件转发开关及格式",
+        "MC → MC 转发",
+    ),
+    "mc_to_mc_enabled": GsBoolConfig(
+        "MC 互通转发",
+        "开启后将已订阅事件与聊天转发到直连的其他 MC 服务器（沿用上方订阅事件与过滤规则）",
+        False,
+    ),
+    "mc_to_mc_format": GsStrConfig(
+        "消息转发格式 (MC到MC)",
+        "可用参数：{SERVER_NAME} 服务器名、{SERVER_ID} 服务器ID、{PLAYER_NAME} 玩家名、{PLAYER_UUID} 玩家UUID、{MSG} 消息/事件内容",
+        "[{SERVER_NAME}] <{PLAYER_NAME}> {MSG}",
+    ),
     "divider_rcon": GsDivider(
         "RCON 设置",
         "通过 RCON 执行指令的管理员名单与黑白名单过滤规则",
