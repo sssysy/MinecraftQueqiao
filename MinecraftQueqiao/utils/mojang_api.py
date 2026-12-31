@@ -166,14 +166,31 @@ async def fetch_player_textures(uuid: str) -> PlayerTextures | None:
     return _extract_textures_from_profile(data, cleaned)
 
 
-async def fetch_skin_texture_by_uuid(uuid: str) -> bytes | None:
+async def fetch_skin_bundle_by_uuid(uuid: str) -> tuple[bytes, str] | None:
     textures = await fetch_player_textures(uuid)
     if textures is None or textures.skin_url is None:
         return None
-    return await download_image(
+    skin = await download_image(
         textures.skin_url,
         allowed_hosts=get_allowed_texture_hosts(),
     )
+    if skin is None:
+        return None
+    return skin, textures.skin_variant
+
+
+async def fetch_skin_bundle(player_name: str) -> tuple[bytes, str] | None:
+    uuid = await resolve_player_uuid(player_name)
+    if uuid is None:
+        return None
+    return await fetch_skin_bundle_by_uuid(uuid)
+
+
+async def fetch_skin_texture_by_uuid(uuid: str) -> bytes | None:
+    bundle = await fetch_skin_bundle_by_uuid(uuid)
+    if bundle is None:
+        return None
+    return bundle[0]
 
 
 async def fetch_skin_texture(player_name: str) -> bytes | None:

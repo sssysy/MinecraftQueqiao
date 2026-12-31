@@ -16,7 +16,11 @@ from .service import (
 )
 from ..utils.ms_auth import get_user_mc_token
 from ..utils.arg_parse import parse_cmd_args
-from ..utils.mojang_api import fetch_player_avatar, fetch_player_avatar_by_uuid
+from ..utils.mojang_api import (
+    fetch_skin_bundle,
+    render_front_face,
+    fetch_skin_bundle_by_uuid,
+)
 from ..utils.user_select import extract_at_user_ids
 from ..mc_config.mc_config import get_bool_config
 from ..utils.database.user_bind import MCQQUserBind
@@ -91,16 +95,28 @@ async def my_capes_command(bot: Bot, ev: Event) -> None:
         await bot.send(err or "获取披风失败")
         return
 
+    skin_bytes: bytes | None = None
+    skin_variant = "classic"
     avatar_bytes: bytes | None = None
+    bundle: tuple[bytes, str] | None = None
     if player_uuid:
-        avatar_bytes = await fetch_player_avatar_by_uuid(player_uuid)
+        bundle = await fetch_skin_bundle_by_uuid(player_uuid)
     elif player_name:
-        avatar_bytes = await fetch_player_avatar(player_name)
+        bundle = await fetch_skin_bundle(player_name)
+    if bundle is not None:
+        skin_bytes, skin_variant = bundle
+        avatar_bytes = render_front_face(skin_bytes)
 
     display_name = player_name or target_uid
     _ai_return_capes(display_name, capes)
     try:
-        img_bytes = draw_my_capes_pil(display_name, capes, avatar_bytes=avatar_bytes)
+        img_bytes = draw_my_capes_pil(
+            display_name,
+            capes,
+            avatar_bytes=avatar_bytes,
+            skin_bytes=skin_bytes,
+            skin_variant=skin_variant,
+        )
         await bot.send(img_bytes)
     except (OSError, ValueError) as exc:
         logger.warning(f"[鹊桥] 渲染披风卡片失败，降级输出文本: {type(exc).__name__}")
