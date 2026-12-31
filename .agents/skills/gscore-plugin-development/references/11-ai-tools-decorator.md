@@ -15,6 +15,7 @@ from gsuid_core.ai_core.register import ai_tools
 from gsuid_core.bot import Bot
 from gsuid_core.models import Event
 
+
 # 模式一：RunContext（推荐，可同时访问 bot 和 ev）
 @ai_tools(category="default")
 async def query_char_data(
@@ -81,6 +82,7 @@ async def calc_damage(
 ```python
 from gsuid_core.models import Event
 
+
 async def check_bound(ev: Event) -> tuple[bool, str]:
     """校验用户是否已绑定账号"""
     bind = await GameBind.get_bind(ev.user_id, ev.bot_id)
@@ -88,12 +90,14 @@ async def check_bound(ev: Event) -> tuple[bool, str]:
         return True, ""
     return False, "⚠️ 请先绑定账号：发送 '绑定 您的UID'"
 
+
 def check_admin(ev: Event) -> tuple[bool, str]:
     """同步校验函数也支持"""
     ADMIN_LIST = ["123456789"]
     if ev.user_id in ADMIN_LIST:
         return True, ""
     return False, "⚠️ 此工具仅管理员可用"
+
 
 # 使用 check_func：校验失败时不执行函数，直接返回错误消息给 AI
 @ai_tools(category="common", check_func=check_bound)

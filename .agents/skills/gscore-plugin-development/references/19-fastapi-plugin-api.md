@@ -30,6 +30,7 @@ gsuid_core.app_life.app                       ← 真正创建 FastAPI 的位置
 from fastapi import Request
 from gsuid_core.webconsole.app_app import app
 
+
 @app.get("/api/myplugin/hello")
 async def hello(request: Request) -> dict:
     return {"status": 0, "msg": "ok", "data": "hello from MyPlugin"}
@@ -50,10 +51,11 @@ from fastapi import Request, Depends
 from gsuid_core.webconsole.app_app import app
 from gsuid_core.webconsole.web_api import require_auth  # ← 复用
 
+
 @app.get("/api/myplugin/secret")
 async def secret(
     request: Request,
-    _user: Dict = Depends(require_auth),     # ← 注入鉴权依赖
+    _user: Dict = Depends(require_auth),  # ← 注入鉴权依赖
 ):
     return {"status": 0, "msg": "ok", "data": {"user": _user}}
 ```
@@ -66,6 +68,7 @@ def require_auth(authorization: str | None = Header(default=None), token: str | 
     user_data = verify_token(authorization, token)
     if not user_data:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=401, detail="未授权，请先登录")
     return user_data
 ```
@@ -101,7 +104,7 @@ from typing import Dict, Any
 from fastapi import Header, HTTPException, Depends
 
 from gsuid_core.webconsole.app_app import app
-from MyPlugin.config import MyPluginConfig   # 你插件自己的配置
+from MyPlugin.config import MyPluginConfig  # 你插件自己的配置
 
 _cfg = MyPluginConfig.get_config("MyPlugin").api_key  # 用户在 WebConsole 配置的密钥
 

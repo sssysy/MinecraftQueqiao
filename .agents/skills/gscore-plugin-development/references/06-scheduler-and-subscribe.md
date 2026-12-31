@@ -5,11 +5,13 @@
 ```python
 from gsuid_core.aps import scheduler
 
+
 # cron 表达式：每天 8:30 执行
 @scheduler.scheduled_job("cron", hour=8, minute=30)
 async def daily_task():
     # 需要主动获取 bot 实例向用户推送
     from gsuid_core.gss import gss
+
     for bot_id, bot in gss.active_bot.items():
         await bot.target_send(
             bot_id=bot_id,
@@ -18,13 +20,16 @@ async def daily_task():
             message="今日早报",
         )
 
+
 # interval：每 30 分钟执行一次
 @scheduler.scheduled_job("interval", minutes=30)
 async def refresh_cache():
     await do_cache_refresh()
 
+
 # 一次性：在指定时间执行
 from datetime import datetime, timedelta
+
 scheduler.add_job(
     func=one_time_task,
     trigger="date",
@@ -58,15 +63,16 @@ scheduler.add_job(
 ```python
 from gsuid_core.subscribe import gs_subscribe
 
+
 @sv.on_fullmatch("开启每日早报")
 async def subscribe_notice(bot: Bot, ev: Event):
     await gs_subscribe.add_subscribe(
-        subscribe_type="session",   # 见下表
-        task_name="每日早报",         # 全局唯一的任务名（约定带插件前缀）
+        subscribe_type="session",  # 见下表
+        task_name="每日早报",  # 全局唯一的任务名（约定带插件前缀）
         event=ev,
-        extra_message=None,          # 可存阈值 / 元数据等（字符串）
-        uid=None,                    # 可绑定到某个 UID（多账户场景）
-        extra_data=None,             # 第二个额外字段
+        extra_message=None,  # 可存阈值 / 元数据等（字符串）
+        uid=None,  # 可绑定到某个 UID（多账户场景）
+        extra_data=None,  # 第二个额外字段
     )
     await bot.send("✅ 已订阅每日早报！")
 ```
@@ -101,7 +107,10 @@ await gs_subscribe.delete_subscribe("session", "每日早报", ev, uid=None)
 ```python
 # 用户改阈值：mp 设置体力阈值 180
 await gs_subscribe.update_subscribe_message(
-    "single", "[MyPlugin] 体力", ev, extra_message="180",
+    "single",
+    "[MyPlugin] 体力",
+    ev,
+    extra_message="180",
 )
 ```
 

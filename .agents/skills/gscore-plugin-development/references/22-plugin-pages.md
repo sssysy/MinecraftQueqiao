@@ -120,9 +120,11 @@ from gsuid_core.webconsole.plugin_page import PluginAPI, api_ok, api_fail
 
 api = PluginAPI()  # 前缀 /api/<plugin_id>，默认 Depends(require_auth)
 
+
 @api.get("/players")
 async def list_players():
     return api_ok([...])
+
 
 @api.delete("/players/{uid}/gacha")
 async def remove_gacha(uid: str):

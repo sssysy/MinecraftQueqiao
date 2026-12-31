@@ -18,6 +18,7 @@ translator = create_agent(
     max_tokens=1000,
 )
 
+
 # 在触发器中调用
 @sv.on_command("摘要")
 async def summarize_cmd(bot: Bot, ev: Event) -> None:
@@ -27,8 +28,10 @@ async def summarize_cmd(bot: Bot, ev: Event) -> None:
     result = await summarizer.run(user_message=text)
     await bot.send(f"摘要：\n{result}")
 
+
 # 带结构化输出
 from pydantic import BaseModel
+
 
 class CharAnalysis(BaseModel):
     name: str
@@ -36,9 +39,9 @@ class CharAnalysis(BaseModel):
     recommended: bool
     reason: str
 
-char_analyzer = create_agent(
-    system_prompt="你是原神角色分析专家，根据用户描述给出角色评价。"
-)
+
+char_analyzer = create_agent(system_prompt="你是原神角色分析专家，根据用户描述给出角色评价。")
+
 
 @sv.on_command("分析角色")
 async def analyze_char(bot: Bot, ev: Event) -> None:

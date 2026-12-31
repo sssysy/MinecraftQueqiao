@@ -7,9 +7,9 @@ GsCore 使用 SQLModel 作为 ORM，**所有数据库操作必须在模型类内
 
 ```python
 from gsuid_core.utils.database.base_models import (
-    BaseIDModel,      # 只有 id 字段（自增主键）
-    BaseBotIDModel,   # id + bot_id
-    BaseModel,        # id + bot_id + user_id  ← 最常用
+    BaseIDModel,  # 只有 id 字段（自增主键）
+    BaseBotIDModel,  # id + bot_id
+    BaseModel,  # id + bot_id + user_id  ← 最常用
 )
 ```
 
@@ -30,21 +30,16 @@ from sqlalchemy import select
 
 class GameBind(BaseModel, table=True):
     """游戏账号绑定表"""
+
     uid: str = Field(title="游戏 UID")
     region: str = Field(default="cn", title="大区")
     cookie: Optional[str] = Field(default=None, title="Cookie")
 
     @classmethod
     @with_read_session
-    async def get_bind(
-        cls, session: AsyncSession, user_id: str, bot_id: str
-    ) -> Optional["GameBind"]:
+    async def get_bind(cls, session: AsyncSession, user_id: str, bot_id: str) -> Optional["GameBind"]:
         """根据用户 ID 查询绑定"""
-        stmt = (
-            select(cls)
-            .where(cls.user_id == user_id)
-            .where(cls.bot_id == bot_id)
-        )
+        stmt = select(cls).where(cls.user_id == user_id).where(cls.bot_id == bot_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -71,30 +66,17 @@ class GameBind(BaseModel, table=True):
 
     @classmethod
     @with_read_session
-    async def get_uid_list(
-        cls, session: AsyncSession, user_id: str, bot_id: str
-    ) -> list[str]:
+    async def get_uid_list(cls, session: AsyncSession, user_id: str, bot_id: str) -> list[str]:
         """获取用户所有绑定的 UID 列表"""
-        stmt = (
-            select(cls.uid)
-            .where(cls.user_id == user_id)
-            .where(cls.bot_id == bot_id)
-        )
+        stmt = select(cls.uid).where(cls.user_id == user_id).where(cls.bot_id == bot_id)
         result = await session.execute(stmt)
         return list(result.scalars().all())
 
     @classmethod
     @with_session
-    async def delete_bind(
-        cls, session: AsyncSession, user_id: str, bot_id: str, uid: str
-    ) -> bool:
+    async def delete_bind(cls, session: AsyncSession, user_id: str, bot_id: str, uid: str) -> bool:
         """删除绑定"""
-        stmt = (
-            select(cls)
-            .where(cls.user_id == user_id)
-            .where(cls.bot_id == bot_id)
-            .where(cls.uid == uid)
-        )
+        stmt = select(cls).where(cls.user_id == user_id).where(cls.bot_id == bot_id).where(cls.uid == uid)
         result = await session.execute(stmt)
         bind = result.scalar_one_or_none()
         if bind is None:
@@ -126,26 +108,24 @@ from gsuid_core.utils.database.base_models import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import Field
 
+
 class UserData(BaseModel, table=True):
     name: str = Field(title="名称")
     level: int = Field(default=1, title="等级")
 
     @classmethod
     @with_read_session
-    async def get_user_by_name(
-        cls, session: AsyncSession, name: str
-    ) -> 'UserData | None':
+    async def get_user_by_name(cls, session: AsyncSession, name: str) -> "UserData | None":
         """根据名称查询用户（纯 SELECT）"""
         from sqlalchemy import select
+
         stmt = select(cls).where(cls.name == name)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
     @classmethod
     @with_session
-    async def create_user(
-        cls, session: AsyncSession, name: str, level: int = 1
-    ) -> 'UserData':
+    async def create_user(cls, session: AsyncSession, name: str, level: int = 1) -> "UserData":
         """创建新用户（写入）"""
         user = cls(name=name, level=level)
         session.add(user)
@@ -177,9 +157,11 @@ class UserData(BaseModel, table=True):
 ```python
 from gsuid_core.utils.database.base_models import async_maker
 
+
 async def batch_cleanup():
     async with async_maker() as session:
         from sqlalchemy import delete
+
         stmt = delete(GameBind).where(GameBind.cookie == None)
         await session.execute(stmt)
         await session.commit()  # ⚠️ 使用 async_maker 时必须手动 commit
@@ -221,8 +203,8 @@ class MyPush(Push, table=True):
 class MyPushAdmin(GsAdminModel):
     pk_name = "id"
     page_schema = PageSchema(
-        label="MyPlugin 推送管理",   # 左侧菜单显示文本
-        icon="fa fa-bullhorn",       # Font Awesome 图标
+        label="MyPlugin 推送管理",  # 左侧菜单显示文本
+        icon="fa fa-bullhorn",  # Font Awesome 图标
     )  # type: ignore
 
     # 把上面的 SQLModel 表绑定到这个 admin 页
@@ -249,6 +231,7 @@ async def bind_uid(bot: Bot, ev: Event) -> None:
     await GameBind.bind_uid(ev.user_id, ev.bot_id, uid)
     await bot.send(f"✅ 已绑定 UID: {uid}")
 
+
 @sv.on_fullmatch("我的UID")
 async def show_uid(bot: Bot, ev: Event) -> None:
     uid_list = await GameBind.get_uid_list(ev.user_id, ev.bot_id)
@@ -274,6 +257,7 @@ async def show_uid(bot: Bot, ev: Event) -> None:
 from typing import Optional, Dict, Any
 from sqlmodel import Field
 from gsuid_core.utils.database.base_models import BaseModel, with_session
+
 
 class MyUser(BaseModel, table=True):
     __table_args__: Dict[str, Any] = {"extend_existing": True}
@@ -332,6 +316,7 @@ from gsuid_core.utils.database.startup import exec_list
 
 class MyUser(BaseModel, table=True):
     """用户数据表"""
+
     __table_args__: Dict[str, Any] = {"extend_existing": True}
 
     uid: str = Field(title="游戏 UID")
@@ -343,9 +328,7 @@ class MyUser(BaseModel, table=True):
 
     @classmethod
     @with_read_session
-    async def get_user(
-        cls, session: AsyncSession, user_id: str, bot_id: str
-    ) -> Optional["MyUser"]:
+    async def get_user(cls, session: AsyncSession, user_id: str, bot_id: str) -> Optional["MyUser"]:
         stmt = select(cls).where(cls.user_id == user_id, cls.bot_id == bot_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()

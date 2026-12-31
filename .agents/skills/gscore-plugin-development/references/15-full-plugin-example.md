@@ -82,6 +82,7 @@ from gsuid_core.utils.database.base_models import (
 
 class MyGameBind(BaseModel, table=True):
     """游戏账号绑定表"""
+
     __table_args__ = {"extend_existing": True}
 
     uid: str = Field(title="游戏 UID")
@@ -89,18 +90,14 @@ class MyGameBind(BaseModel, table=True):
 
     @classmethod
     @with_read_session
-    async def get_bind(
-        cls, session: AsyncSession, user_id: str, bot_id: str
-    ) -> Optional["MyGameBind"]:
+    async def get_bind(cls, session: AsyncSession, user_id: str, bot_id: str) -> Optional["MyGameBind"]:
         stmt = select(cls).where(cls.user_id == user_id, cls.bot_id == bot_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
     @classmethod
     @with_session
-    async def save_bind(
-        cls, session: AsyncSession, user_id: str, bot_id: str, uid: str
-    ) -> None:
+    async def save_bind(cls, session: AsyncSession, user_id: str, bot_id: str, uid: str) -> None:
         existing = await cls.get_bind(user_id, bot_id)
         if existing:
             existing.uid = uid
@@ -335,7 +332,6 @@ Plugins(
 # 导入子模块以触发触发器注册
 from MyGameUID import mygameuid_bind  # noqa: F401
 from MyGameUID import mygameuid_roleinfo  # noqa: F401
-
 ```
 
 > **`Plugins` vs `SV` 的关系**：

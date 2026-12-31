@@ -59,6 +59,7 @@ from gsuid_core.ai_core.trigger_bridge import ai_return
 
 sv = SV("游戏查询")
 
+
 # ── 示例一：有参数的命令 ──────────────────────────────────────
 @sv.on_command(
     ("查角色", "角色信息"),
@@ -192,10 +193,9 @@ AI 拿到工具返回值后，会用这段文字来理解执行结果，并决�
     covers=["社区签到", "每日米游币任务"],
     aliases=["原神·米游币"],
     timeout=600.0,
-    background=True,        # 默认 background_grace=5.0s
+    background=True,  # 默认 background_grace=5.0s
 )
-async def send_coin_task(bot: Bot, ev: Event) -> None:
-    ...
+async def send_coin_task(bot: Bot, ev: Event) -> None: ...
 ```
 
 - **宽限内快返**：前 `background_grace`（默认 5 秒）同步等待；若未绑定、凭据失效或今日已完成，立即同步把结果返回给 AI。

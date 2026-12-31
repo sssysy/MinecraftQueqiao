@@ -30,12 +30,12 @@ from PIL import Image, ImageDraw
 
 from gsuid_core.utils.fonts.fonts import core_font
 from gsuid_core.utils.image.image_tools import (
-    get_color_bg,        # 自动从图库 + 主色 mask 生成背景
-    crop_center_img,     # 居中裁切到指定尺寸
-    easy_paste,          # 按 lt/lm/rb/center 等方向贴图
+    get_color_bg,  # 自动从图库 + 主色 mask 生成背景
+    crop_center_img,  # 居中裁切到指定尺寸
+    easy_paste,  # 按 lt/lm/rb/center 等方向贴图
     easy_alpha_composite,
     draw_pic_with_ring,  # 头像加圆环（异步）
-    CustomizeImage,      # 从自定义背景目录随机取图 + 提取主色
+    CustomizeImage,  # 从自定义背景目录随机取图 + 提取主色
 )
 from gsuid_core.utils.image.convert import convert_img
 
@@ -78,13 +78,14 @@ from gsuid_core.utils.html_render import (
     render_text_to_bytes,
 )
 
+
 async def render_report(stats: dict) -> bytes:
     md = f"""
 # 今日早报
 
-- 在线用户：**{stats['users']}**
-- 今日查询：{stats['queries']}
-- 错误数：{stats['errors']}
+- 在线用户：**{stats["users"]}**
+- 今日查询：{stats["queries"]}
+- 错误数：{stats["errors"]}
 """
     return await render_md_to_bytes(md=md, max_width=720)
 
@@ -119,8 +120,11 @@ from gsuid_core.utils.html_render import register_html_font, render_html_to_byte
 FONT_DIR = Path(__file__).resolve().parent / "assets"
 
 # 静态多字重字体：同一 name 按 weight / style 分别注册；可变字体不要传 weight
-register_html_font(FONT_DIR / "Card-Regular.ttf", name="MyPlugin-CardFont", weight=400, style="normal", plugin="MyPlugin")
+register_html_font(
+    FONT_DIR / "Card-Regular.ttf", name="MyPlugin-CardFont", weight=400, style="normal", plugin="MyPlugin"
+)
 register_html_font(FONT_DIR / "Card-Bold.ttf", name="MyPlugin-CardFont", weight=700, style="normal", plugin="MyPlugin")
+
 
 async def render_card(html: str) -> bytes:
     return await render_html_to_bytes(
@@ -149,6 +153,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 from gsuid_core.utils.image.convert import convert_img
 
+
 async def render_image_by_pw(html_path: Path, w: int = 1920, h: int = 1080, scale: int = 2) -> bytes:
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -158,7 +163,7 @@ async def render_image_by_pw(html_path: Path, w: int = 1920, h: int = 1080, scal
         )
         page = await context.new_page()
         await page.goto(html_path.absolute().as_uri())
-        await page.wait_for_selector(".plot-container")     # 等关键元素就绪
+        await page.wait_for_selector(".plot-container")  # 等关键元素就绪
         png_bytes = await page.screenshot(type="png")
         await browser.close()
         return await convert_img(png_bytes)
@@ -182,7 +187,7 @@ dependencies = ["playwright>=1.49.0"]
 ```python
 from gsuid_core.utils.image.convert import convert_img
 
-result = await convert_img(pil_image)   # PIL.Image / bytes / Path 都可以
+result = await convert_img(pil_image)  # PIL.Image / bytes / Path 都可以
 await bot.send(result)
 ```
 

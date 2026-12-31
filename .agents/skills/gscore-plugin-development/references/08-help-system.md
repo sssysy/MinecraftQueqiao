@@ -18,14 +18,16 @@ from .get_help import ICON, get_help
 
 sv_help = SV("MyPlugin 帮助")
 
+
 @sv_help.on_fullmatch("帮助", block=True)
 async def send_help_img(bot: Bot, ev: Event):
     await bot.send(await get_help())
 
+
 # 注册到全局帮助一览（命令在框架接收到 "core 帮助" 时会列出所有插件）
 register_help(
     "MyPlugin",
-    f"{get_plugin_available_prefix('MyPlugin')}帮助",   # 自动取插件的可用前缀
+    f"{get_plugin_available_prefix('MyPlugin')}帮助",  # 自动取插件的可用前缀
     Image.open(ICON),
 )
 ```
@@ -69,7 +71,7 @@ async def get_help():
         plugin_icon=Image.open(ICON),
         plugin_help=await get_help_data(),
         plugin_prefix=get_plugin_available_prefix("MyPlugin"),
-        help_mode="dark",                                   # or "light"
+        help_mode="dark",  # or "light"
         banner_bg=Image.open(TEXT_PATH / "banner_bg.jpg"),
         banner_sub_text="为你服务！",
         help_bg=Image.open(TEXT_PATH / "bg.jpg"),
@@ -77,7 +79,7 @@ async def get_help():
         item_bg=Image.open(TEXT_PATH / "item.png"),
         icon_path=ICON_PATH,
         footer=get_footer(),
-        enable_cache=True,                                  # 推荐：缓存生成结果加速
+        enable_cache=True,  # 推荐：缓存生成结果加速
     )
 ```
 

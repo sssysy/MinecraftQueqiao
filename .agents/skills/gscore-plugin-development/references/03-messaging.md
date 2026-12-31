@@ -3,25 +3,25 @@
 ## 3.1 Event 对象常用属性
 
 ```python
-ev.user_id         # str：发送者用户 ID
-ev.group_id        # str | None：群 ID（私聊为 None）
-ev.bot_id          # str：Bot 标识
-ev.bot_self_id     # str：机器人自身 ID
-ev.raw_text        # str：原始消息文本（含前缀+命令）
-ev.text            # str：去掉前缀+命令后的参数部分
-ev.command         # str：匹配到的命令关键词
-ev.is_tome         # bool：是否 @ 了机器人
-ev.at              # str | None：被 @ 的用户 ID
-ev.message         # list：消息段列表
-ev.user_nickname   # str：用户昵称
-ev.file            # bool：是否有文件附件
-ev.file_name       # str | None：文件名
-ev.reply           # str | None：引用正文（纯文本；引用合并转发时以 [合并转发] 开头）
-ev.reply_id        # str | None：被引用消息的平台 id
-ev.node            # list[Message] | None：当前或引用的合并转发内容（扁平段列表）
+ev.user_id  # str：发送者用户 ID
+ev.group_id  # str | None：群 ID（私聊为 None）
+ev.bot_id  # str：Bot 标识
+ev.bot_self_id  # str：机器人自身 ID
+ev.raw_text  # str：原始消息文本（含前缀+命令）
+ev.text  # str：去掉前缀+命令后的参数部分
+ev.command  # str：匹配到的命令关键词
+ev.is_tome  # bool：是否 @ 了机器人
+ev.at  # str | None：被 @ 的用户 ID
+ev.message  # list：消息段列表
+ev.user_nickname  # str：用户昵称
+ev.file  # bool：是否有文件附件
+ev.file_name  # str | None：文件名
+ev.reply  # str | None：引用正文（纯文本；引用合并转发时以 [合并转发] 开头）
+ev.reply_id  # str | None：被引用消息的平台 id
+ev.node  # list[Message] | None：当前或引用的合并转发内容（扁平段列表）
 ev.node_media_ids  # dict[int, str]：合并转发内已登记到 RM 的媒体句柄（子项索引 -> img_/vid_/aud_，与 ev.image_id_list 隔离）
-ev.regex_dict      # dict：正则命名分组 (?P<name>...)
-ev.regex_group     # tuple：正则位置分组
+ev.regex_dict  # dict：正则命名分组 (?P<name>...)
+ev.regex_group  # tuple：正则位置分组
 ```
 
 ## 3.2 Bot 发送方法
@@ -102,14 +102,16 @@ await bot.send(MessageSegment.video("https://example.com/video.mp4"))
 ```python
 from gsuid_core.message_models import Button
 
+
 @sv.on_fullmatch("菜单")
 async def show_menu(bot: Bot, ev: Event) -> None:
     # 单行选项：3 个按钮自动布局
     await bot.send_option(
         reply="请选择你要查询的内容：",
         option_list=["查角色", "查武器", "查抽卡记录"],
-        unsuported_platform=True,   # 不支持按钮的平台自动转纯文本
+        unsuported_platform=True,  # 不支持按钮的平台自动转纯文本
     )
+
 
 @sv.on_fullmatch("绑定向导")
 async def bind_wizard(bot: Bot, ev: Event) -> None:
@@ -123,6 +125,7 @@ async def bind_wizard(bot: Bot, ev: Event) -> None:
         ],
         unsuported_platform=True,
     )
+
 
 @sv.on_fullmatch("确认")
 async def confirm_with_callback(bot: Bot, ev: Event) -> None:
@@ -224,7 +227,7 @@ async def _(bot: Bot, ev: Event) -> None:
     recall_ids = await bot.send("这条 5 秒后撤回", wait_recall=True)
     # recall_ids: List[str]，每个气泡一个真实出站 id（哪怕只有一条也是单元素 list）
     await asyncio.sleep(5)
-    await bot.unsend(recall_ids)          # 撤回本次全部气泡；直接透传即可
+    await bot.unsend(recall_ids)  # 撤回本次全部气泡；直接透传即可
 ```
 
 **`wait_recall` 关键点**：
@@ -250,8 +253,9 @@ async def _(bot: Bot, ev: Event) -> None:
 @sv.on_command("禁言")
 async def _(bot: Bot, ev: Event) -> None:
     if ev.at and ev.group_id:
-        await bot.ban(ev.at, ev.group_id, duration=600)   # 禁言 10 分钟
+        await bot.ban(ev.at, ev.group_id, duration=600)  # 禁言 10 分钟
         await bot.send("已禁言 10 分钟")
+
 
 # duration=0 表示解除禁言
 await bot.ban(ev.at, ev.group_id, duration=0)

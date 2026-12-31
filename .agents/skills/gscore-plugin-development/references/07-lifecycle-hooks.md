@@ -27,10 +27,12 @@ GsCore 提供 **4 个生命周期钩子**：两个启动期（阻塞前 + 启动
 ```python
 from gsuid_core.server import on_core_start_before
 
+
 # 不带括号：默认 priority=0
 @on_core_start_before
 async def upgrade_schema():
     await migrate_table()
+
 
 # 带括号：自定义 priority（越小越先；同优先级并发）
 @on_core_start_before(priority=10)
@@ -48,15 +50,18 @@ async def warm_critical_cache():
 ```python
 from gsuid_core.server import on_core_start
 
+
 @on_core_start(priority=5)
 async def warmup_cache():
     await prefetch_role_icons()
     await build_alias_index()
 
+
 @on_core_start
 async def register_ai_knowledge():
     # 等 RAG 初始化完后再注册（priority 留 0 即可）
     from gsuid_core.ai_core.register import ai_entity
+
     ai_entity(KnowledgePoint(...))
 ```
 
@@ -97,11 +102,12 @@ import asyncio
 from gsuid_core.gss import gss
 from gsuid_core.logger import logger
 
+
 @gss.on_bot_connect
 async def check_pending_messages():
     """Bot 上线后稍等一会儿，把启动期间积压的提醒推出去"""
     try:
-        await asyncio.sleep(2)                # 等 Bot 自身完成握手
+        await asyncio.sleep(2)  # 等 Bot 自身完成握手
         await flush_pending_notifications()
     except Exception as e:
         logger.warning(f"[MyPlugin] 启动检查失败: {e}")

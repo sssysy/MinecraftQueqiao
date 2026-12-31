@@ -73,8 +73,6 @@ CONFIG_PATH = get_res_path() / "my_plugin" / "config.json"
 
 # 创建配置实例（全局单例，config_name 应唯一）
 my_config = StringConfig("my_plugin", CONFIG_PATH, CONFIG_DEFAULT)
-
-
 ```
 
 ## 4.3 读取与修改配置
@@ -85,8 +83,8 @@ my_config = StringConfig("my_plugin", CONFIG_PATH, CONFIG_DEFAULT)
 from my_plugin.my_plugin_config.my_plugin_config import my_config
 
 # 读取配置值（注意 .data）
-api_key: str = my_config.get_config("api_key").data          # GsStrConfig
-max_count: int = my_config.get_config("max_count").data      # GsIntConfig
+api_key: str = my_config.get_config("api_key").data  # GsStrConfig
+max_count: int = my_config.get_config("max_count").data  # GsIntConfig
 enable_cache: bool = my_config.get_config("enable_cache").data  # GsBoolConfig
 
 # 运行时修改（自动持久化到文件）
@@ -111,22 +109,22 @@ my_plugin/
 
 ```python
 from gsuid_core.utils.plugins_config.models import (
-    GsStrConfig,          # 字符串 (支持 options 可选值、regex 前端正则校验)
-    GsBoolConfig,         # 布尔开关
-    GsIntConfig,          # 整数 (可限制 max_value，支持 options)
-    GsFloatConfig,        # 浮点数 (可限制 min_value / max_value)
-    GsListStrConfig,      # 字符串列表 (支持 options)
-    GsListConfig,         # 整数列表
-    GsDictConfig,         # 字典 (Dict[str, List])
-    GsImageConfig,        # 图片配置 (上传相关，需指定 upload_to / filename / suffix)
-    GsTimeRConfig,        # 时间点配置 (时:分，定时任务相关)
-    GsDivider,            # 分割线 (data 为可选标题, 仅前端展示用)
-    GsFileUploadConfig,   # 文件上传 (需指定 upload_to / filename / suffix)
+    GsStrConfig,  # 字符串 (支持 options 可选值、regex 前端正则校验)
+    GsBoolConfig,  # 布尔开关
+    GsIntConfig,  # 整数 (可限制 max_value，支持 options)
+    GsFloatConfig,  # 浮点数 (可限制 min_value / max_value)
+    GsListStrConfig,  # 字符串列表 (支持 options)
+    GsListConfig,  # 整数列表
+    GsDictConfig,  # 字典 (Dict[str, List])
+    GsImageConfig,  # 图片配置 (上传相关，需指定 upload_to / filename / suffix)
+    GsTimeRConfig,  # 时间点配置 (时:分，定时任务相关)
+    GsDivider,  # 分割线 (data 为可选标题, 仅前端展示用)
+    GsFileUploadConfig,  # 文件上传 (需指定 upload_to / filename / suffix)
     GsFilesUploadConfig,  # 批量文件上传 (data 即为上传目录，需指定 suffix)
-    GsDateConfig,         # 日期配置 (YYYY-MM-DD)
-    GsTimeRangeConfig,    # 时间范围配置 (如 08:00-20:00)
-    GsColorConfig,        # 颜色配置 (HEX 如 #FFFFFF 或 RGBA)
-    GsButtonConfig,       # 按钮回调 (endpoint 由框架挂成管理员接口, 带进度和持久状态)
+    GsDateConfig,  # 日期配置 (YYYY-MM-DD)
+    GsTimeRangeConfig,  # 时间范围配置 (如 08:00-20:00)
+    GsColorConfig,  # 颜色配置 (HEX 如 #FFFFFF 或 RGBA)
+    GsButtonConfig,  # 按钮回调 (endpoint 由框架挂成管理员接口, 带进度和持久状态)
     GsRepeatGroupConfig,  # 可重复配置组 (data 为记录列表, 需指定 template 原型)
 )
 # 联合类型 GSC = Union[上述所有类型]
@@ -199,11 +197,11 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
 `data` 是**记录列表**，每条记录是「字段名 → GSC 对象」的字典，读取值仍需 `.data`：
 
 ```python
-group = my_config.get_config("webhooks")   # GsRepeatGroupConfig
-for item in group.data:                     # item: Dict[str, GSC]
+group = my_config.get_config("webhooks")  # GsRepeatGroupConfig
+for item in group.data:  # item: Dict[str, GSC]
     name: str = item["name"].data
     url: str = item["url"].data
-    if item["enable"].data:                 # bool
+    if item["enable"].data:  # bool
         await push(url, ...)
 ```
 
@@ -212,10 +210,13 @@ for item in group.data:                     # item: Dict[str, GSC]
 `set_config` 接收**原始值列表**——每条是「字段名 → 原始值」的字典（**不是 GSC 对象**）。核心会用 `template` 自动重建成完整结构并持久化：
 
 ```python
-my_config.set_config("webhooks", [
-    {"name": "群通知", "url": "https://a.com/hook", "enable": True},
-    {"name": "备用",   "url": "https://b.com/hook", "enable": False},
-])
+my_config.set_config(
+    "webhooks",
+    [
+        {"name": "群通知", "url": "https://a.com/hook", "enable": True},
+        {"name": "备用", "url": "https://b.com/hook", "enable": False},
+    ],
+)
 ```
 
 > - 传入 dict 里的字段值会直接写入对应子配置的 `.data`，因此值类型要与该字段的 `data` 类型一致（布尔字段传 `bool` 等）。缺失字段用 `template` 默认值补齐，多余的键忽略，非 dict 项被丢弃。

@@ -13,6 +13,7 @@ except (AttributeError, KeyError):
 
 # ❌ 禁止：cast() 类型强制转换
 from typing import cast
+
 result = cast(str, some_value)
 
 # ❌ 禁止：type: ignore 抑制自身代码的类型错误
@@ -24,12 +25,17 @@ value = data.get("key", None)
 
 # ❌ 禁止：Any（类型链在这里断掉；见 AGENTS.md §1.8）
 from typing import Any
+
 payload: dict[str, Any] = raw
+
+
 async def handle(event: Event) -> Any: ...
+
 
 # ❌ 禁止：同步阻塞函数（整个项目是异步的）
 def fetch_data(url: str) -> dict:
     import requests
+
     return requests.get(url).json()
 ```
 
@@ -39,6 +45,7 @@ def fetch_data(url: str) -> dict:
 # ✅ 正确：Union + isinstance 守卫
 from typing import Union
 
+
 def process(result: str | int | None) -> str:
     if isinstance(result, int):
         return str(result)
@@ -46,21 +53,26 @@ def process(result: str | int | None) -> str:
         return ""
     return result
 
+
 # ✅ 正确：所有函数必须有类型注解
 async def get_user(user_id: str, bot_id: str) -> GameBind | None:
     return await GameBind.get_bind(user_id, bot_id)
 
+
 # ✅ 正确：TypedDict 代替裸字典 / dict[str, Any]
 from typing import TypedDict
+
 
 class CharData(TypedDict):
     level: int
     constellation: int
     weapon: str
 
+
 # ✅ 正确：全部使用异步 I/O
 async def fetch_data(url: str) -> dict:
     import httpx
+
     async with httpx.AsyncClient() as client:
         resp = await client.get(url)
         return resp.json()

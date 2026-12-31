@@ -9,11 +9,12 @@ from gsuid_core.ai_core.register import ai_entity
 from gsuid_core.ai_core.models import KnowledgePoint
 
 # 在模块加载时调用，自动在启动时同步到向量数据库
-ai_entity(KnowledgePoint(
-    id="myplugin_commands",           # 全局唯一 ID，建议 {plugin}_{类型}_{编号}
-    plugin="MyPlugin",
-    title="MyPlugin 命令使用指南",
-    content="""
+ai_entity(
+    KnowledgePoint(
+        id="myplugin_commands",  # 全局唯一 ID，建议 {plugin}_{类型}_{编号}
+        plugin="MyPlugin",
+        title="MyPlugin 命令使用指南",
+        content="""
 # MyPlugin 使用指南
 
 ## 命令列表
@@ -27,15 +28,17 @@ ai_entity(KnowledgePoint(
 2. 每日查询上限为 100 次
 3. 支持的游戏区域：cn（国服）、os（国际服）
 """,
-    tags=["MyPlugin", "帮助", "命令", "使用说明"],
-))
+        tags=["MyPlugin", "帮助", "命令", "使用说明"],
+    )
+)
 
-ai_entity(KnowledgePoint(
-    id="myplugin_genshin_shogun",
-    plugin="MyPlugin",
-    title="雷电将军 - 角色培养建议",
-    entity="雷电将军",
-    content="""
+ai_entity(
+    KnowledgePoint(
+        id="myplugin_genshin_shogun",
+        plugin="MyPlugin",
+        title="雷电将军 - 角色培养建议",
+        entity="雷电将军",
+        content="""
 # 雷电将军培养建议
 
 ## 推荐圣遗物
@@ -47,8 +50,9 @@ ai_entity(KnowledgePoint(
 ## 属性优先级
 充能 160%+ → 暴击率 70%+ → 暴击伤害 → 攻击力
 """,
-    tags=["雷电将军", "雷神", "角色", "培养", "原神", "MyPlugin"],
-))
+        tags=["雷电将军", "雷神", "角色", "培养", "原神", "MyPlugin"],
+    )
+)
 ```
 
 **注意**：`id` 字段变化会触发重新索引，`content` 变化会通过 `_hash` 检测自动增量更新。

@@ -11,10 +11,10 @@
 from gsuid_core.data_store import get_res_path
 
 # 几种调用方式：
-get_res_path()                              # data/（数据根）
-get_res_path("MyPlugin")                    # data/MyPlugin/
-get_res_path(["MyPlugin", "players"])       # data/MyPlugin/players/
-get_res_path(Path("/abs/path"))             # 绝对路径直接用
+get_res_path()  # data/（数据根）
+get_res_path("MyPlugin")  # data/MyPlugin/
+get_res_path(["MyPlugin", "players"])  # data/MyPlugin/players/
+get_res_path(Path("/abs/path"))  # 绝对路径直接用
 
 # 不存在的目录会被自动 mkdir(parents=True)
 ```
@@ -60,15 +60,15 @@ await send_msg_to_master(["第一行", "第二行", MessageSegment.image(b"...")
 
 ```python
 from gsuid_core.utils.error_reply import (
-    UID_HINT,      # "你还没绑定过 uid 哦！请使用 [{前缀}绑定uid xxx] 命令绑定！"
-    MYS_HINT,      # 米游社 ID 未绑定
-    CK_HINT,       # Cookie 未绑定
-    SK_HINT,       # Stoken 未绑定
-    VERIFY_HINT,   # 出现验证码
-    CHAR_HINT,     # 角色缓存未生成
-    UPDATE_HINT,   # 插件更新失败
-    get_error,     # int retcode -> 中文提示
-    get_error_img, # int retcode -> bytes 错误图（可选）
+    UID_HINT,  # "你还没绑定过 uid 哦！请使用 [{前缀}绑定uid xxx] 命令绑定！"
+    MYS_HINT,  # 米游社 ID 未绑定
+    CK_HINT,  # Cookie 未绑定
+    SK_HINT,  # Stoken 未绑定
+    VERIFY_HINT,  # 出现验证码
+    CHAR_HINT,  # 角色缓存未生成
+    UPDATE_HINT,  # 插件更新失败
+    get_error,  # int retcode -> 中文提示
+    get_error_img,  # int retcode -> bytes 错误图（可选）
 )
 
 # 用法（业务里直接复用，不要自己写"请先绑定 UID"）
@@ -91,6 +91,7 @@ if data["retcode"] != 0:
 ```python
 from gsuid_core.utils.cooldown import cooldown_tracker
 
+
 @sv.on_command("查角色")
 async def query_char(bot: Bot, ev: Event):
     # 同一用户 30 秒内只能查一次
@@ -107,7 +108,8 @@ async def query_char(bot: Bot, ev: Event):
 ```python
 from gsuid_core.utils.cache import gs_cache
 
-@gs_cache(expire_time=300)   # 300 秒内同参数命中
+
+@gs_cache(expire_time=300)  # 300 秒内同参数命中
 async def render_dashboard(uid: str, mode: str) -> bytes:
     data = await fetch(uid, mode)
     return await build_image(data)
@@ -124,7 +126,7 @@ async def render_dashboard(uid: str, mode: str) -> bytes:
 from gsuid_core.utils.image.qrcode import make_qrcode
 
 qr = make_qrcode(url, fill_color=(92, 64, 40), back_color=None, size=300)
-poster.paste(qr, (x, y), qr)   # back_color=None 时返回透明背景 RGBA, 粘贴时以自身作 mask
+poster.paste(qr, (x, y), qr)  # back_color=None 时返回透明背景 RGBA, 粘贴时以自身作 mask
 ```
 
 - 纯同步返回 `PIL.Image`；`back_color=None` 为 RGBA 透明底（贴海报用），否则 RGB。
@@ -136,7 +138,7 @@ poster.paste(qr, (x, y), qr)   # back_color=None 时返回透明背景 RGBA, 粘
 ```python
 from gsuid_core.utils.fonts.fonts import core_font
 
-font = core_font(48)             # size=48，默认字重 630（Bold）
+font = core_font(48)  # size=48，默认字重 630（Bold）
 title = core_font(48, weight=700)  # 可选：150–700
 draw.text((10, 10), "雷电将军", font=font, fill="white")
 ```
@@ -150,9 +152,11 @@ GsCore 是全异步项目，但偶尔需要跑 CPU 密集型同步函数：
 ```python
 from gsuid_core.pool import to_thread
 
+
 @to_thread
 def heavy_calc(data: list[int]) -> int:
     return sum(x * x for x in data)
+
 
 # 调用时不要再 await——@to_thread 已经把它包成 awaitable
 result = await heavy_calc(my_list)
@@ -165,6 +169,7 @@ result = await heavy_calc(my_list)
 
 ```python
 from gsuid_core.utils.api.utils import cache_data
+
 
 @cache_data
 async def fetch_role_info(uid: str, role_id: int) -> dict:
@@ -254,14 +259,33 @@ from gsuid_core.config import core_config
 # —— 数据 / 资源 / 配置 ——
 from gsuid_core.data_store import get_res_path
 from gsuid_core.utils.database.base_models import (
-    BaseIDModel, BaseBotIDModel, BaseModel, Bind, Push,
-    with_session, with_read_session, async_maker,
+    BaseIDModel,
+    BaseBotIDModel,
+    BaseModel,
+    Bind,
+    Push,
+    with_session,
+    with_read_session,
+    async_maker,
 )
 from gsuid_core.utils.plugins_config.models import (
-    GSC, GsStrConfig, GsBoolConfig, GsIntConfig, GsFloatConfig,
-    GsListStrConfig, GsListConfig, GsDictConfig, GsImageConfig,
-    GsTimeRConfig, GsDivider, GsFileUploadConfig, GsFilesUploadConfig,
-    GsDateConfig, GsTimeRangeConfig, GsColorConfig, GsRepeatGroupConfig,
+    GSC,
+    GsStrConfig,
+    GsBoolConfig,
+    GsIntConfig,
+    GsFloatConfig,
+    GsListStrConfig,
+    GsListConfig,
+    GsDictConfig,
+    GsImageConfig,
+    GsTimeRConfig,
+    GsDivider,
+    GsFileUploadConfig,
+    GsFilesUploadConfig,
+    GsDateConfig,
+    GsTimeRangeConfig,
+    GsColorConfig,
+    GsRepeatGroupConfig,
 )
 from gsuid_core.utils.plugins_config.gs_config import StringConfig
 
@@ -280,18 +304,30 @@ from gsuid_core.utils.boardcast.send_msg import send_board_cast_msg
 
 # —— 图片 / 渲染 ——
 from gsuid_core.utils.image.image_tools import (
-    get_color_bg, crop_center_img, easy_paste, easy_alpha_composite,
-    draw_pic_with_ring, CustomizeImage,
+    get_color_bg,
+    crop_center_img,
+    easy_paste,
+    easy_alpha_composite,
+    draw_pic_with_ring,
+    CustomizeImage,
 )
 from gsuid_core.utils.image.convert import convert_img
 from gsuid_core.utils.fonts.fonts import core_font
 from gsuid_core.utils.html_render import (
-    register_html_font, render_html_to_bytes, render_md_to_bytes, render_text_to_bytes,
+    register_html_font,
+    render_html_to_bytes,
+    render_md_to_bytes,
+    render_text_to_bytes,
 )
 
 # —— 通用工具 ——
 from gsuid_core.utils.error_reply import (
-    UID_HINT, CK_HINT, SK_HINT, VERIFY_HINT, get_error, get_error_img,
+    UID_HINT,
+    CK_HINT,
+    SK_HINT,
+    VERIFY_HINT,
+    get_error,
+    get_error_img,
 )
 from gsuid_core.utils.cooldown import cooldown_tracker
 from gsuid_core.utils.cache import gs_cache
