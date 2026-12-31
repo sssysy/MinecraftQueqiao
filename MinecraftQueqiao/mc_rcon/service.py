@@ -111,13 +111,13 @@ async def execute_rcon(
     if not tokens:
         return None, "指令不能为空\n用法：mcrcon [服务器] <指令>"
 
+    if user_pm != 0 and not is_rcon_admin(user_id, group_id):
+        return None, "无 RCON 操作权限"
+
     target, err = await _resolve_rcon_target(group_id, qq_bot_id, tokens)
     if target is None:
         return None, err or "未找到目标服务器"
     server, command = target
-
-    if user_pm != 0 and not is_rcon_admin(user_id, group_id):
-        return None, "无 RCON 操作权限"
 
     whitelist_mode = _is_rcon_whitelist_mode()
     filter_list = _get_rcon_filter_list()

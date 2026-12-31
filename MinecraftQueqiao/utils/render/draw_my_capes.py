@@ -47,7 +47,7 @@ _FS_EN = 12 * _SCALE
 _FS_FOOTER = 10 * _SCALE
 
 _NAME_LS = 1 * _SCALE
-_BOLD_STROKE = 1.5
+_BOLD_STROKE = 2
 
 _PROF_PAD_X = 18 * _SCALE
 _PROF_PAD_Y = 16 * _SCALE
@@ -284,15 +284,15 @@ def draw_my_capes_pil(
 
     canvas = Image.new("RGBA", (card_w, int(card_h)), _BG_CARD + (255,))
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle([0, 0, card_w - 1, card_h - 1], outline=_BORDER_CARD + (255,), width=_BORDER)
+    draw.rectangle((0, 0, card_w - 1, card_h - 1), outline=_BORDER_CARD + (255,), width=_BORDER)
 
     bar_y = _BORDER
     draw.rectangle(
-        [_BORDER, bar_y, card_w - _BORDER - 1, bar_y + profile_h - 1],
+        (_BORDER, bar_y, card_w - _BORDER - 1, bar_y + profile_h - 1),
         fill=_BG_BAR + (255,),
     )
     draw.rectangle(
-        [_BORDER, bar_y + profile_h, card_w - _BORDER - 1, bar_y + profile_h + _GREEN_H - 1],
+        (_BORDER, bar_y + profile_h, card_w - _BORDER - 1, bar_y + profile_h + _GREEN_H - 1),
         fill=_GREEN_LINE + (255,),
     )
 
@@ -341,11 +341,11 @@ def draw_my_capes_pil(
 
     body_top = _BORDER + profile_h + _GREEN_H
     draw.rectangle(
-        [_BORDER, body_top, _BORDER + _LEFT_W - 1, body_top + body_h - 1],
+        (_BORDER, body_top, _BORDER + _LEFT_W - 1, body_top + body_h - 1),
         fill=_BG_SKIN_PANEL + (255,),
     )
     draw.rectangle(
-        [_BORDER + _LEFT_W, body_top, _BORDER + _LEFT_W + _DIVIDER_W - 1, body_top + body_h - 1],
+        (_BORDER + _LEFT_W, body_top, _BORDER + _LEFT_W + _DIVIDER_W - 1, body_top + body_h - 1),
         fill=_DIVIDER_COLOR + (255,),
     )
 
@@ -432,11 +432,11 @@ def draw_my_capes_pil(
 
     fy = body_top + body_h
     draw.rectangle(
-        [_BORDER, fy, card_w - _BORDER - 1, fy + _FOOTER_BORDER - 1],
+        (_BORDER, fy, card_w - _BORDER - 1, fy + _FOOTER_BORDER - 1),
         fill=_BORDER_FOOTER + (255,),
     )
     draw.rectangle(
-        [_BORDER, fy + _FOOTER_BORDER, card_w - _BORDER - 1, card_h - _BORDER - 1],
+        (_BORDER, fy + _FOOTER_BORDER, card_w - _BORDER - 1, card_h - _BORDER - 1),
         fill=_BG_FOOTER + (255,),
     )
     text_y = fy + _FOOTER_BORDER + _FOOTER_PAD_Y

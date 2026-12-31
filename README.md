@@ -6,7 +6,7 @@
 <h1 align="center">MinecraftQueqiao</h1>
 <h4 align="center">基于 gsuid_core 的多功能我的世界 Minecraft 插件</h4>
 <p align="center">
-  <a href="https://www.python.org/" target="_blank"><img src="https://img.shields.io/badge/Python-3.12+-blue" alt="Python 3.12+"></a>
+  <a href="https://www.python.org/" target="_blank"><img src="https://img.shields.io/badge/Python-3.11+-blue" alt="Python 3.11+"></a>
   <a href="https://github.com/Genshin-bots/gsuid_core" target="_blank"><img src="https://img.shields.io/badge/gsuid_core-0.13.0+-orange" alt="gsuid_core 0.13.0+"></a>
 </p>
 <div align="center">
@@ -57,7 +57,7 @@
 | `mc查看 [@用户\|QQ号]` | 查询绑定的 MC 游戏名与微软登录状态（别名：`查看绑定`、`查询绑定`） |
 | `mc头像 [正版玩家名\|@用户]` | 查询正版玩家头像，留空查询本人已绑定游戏名 |
 | `mc皮肤 [正版玩家名\|@用户]` | 查询正版玩家皮肤贴图，留空查询本人已绑定游戏名 |
-| `mc换肤 [classic\|slim] [皮肤图片URL\|附带图片或PNG文件]` | 更换已登录微软账号的皮肤 |
+| `mc换肤 [classic\|slim] <图片>` | 更换已登录微软账号的皮肤 |
 | `mc重置皮肤` | 将已登录微软账号的皮肤重置为默认外观 |
 | `mc我的披风` | 查询已拥有及当前佩戴的披风（别名：`披风列表`、`披风`） |
 | `mc切换披风 <披风名\|无>` | 更换或卸下当前佩戴的披风 |

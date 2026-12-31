@@ -12,7 +12,7 @@ from gsuid_core.models import Event
 from gsuid_core.utils.database.models import CoreUser
 
 from ..utils.arg_parse import parse_cmd_args
-from ..utils.downloader import download_image, validate_http_url
+from ..utils.downloader import download_image
 from ..utils.mojang_api import (
     fetch_skin_texture,
     fetch_player_avatar,
@@ -196,29 +196,6 @@ def _format_skin_error(resp: httpx.Response, action: str) -> str:
         err_msg = _read_str(data, "errorMessage") or _read_str(data, "error")
     logger.warning(f"[鹊桥] {action}拒绝: HTTP {resp.status_code}")
     return f"{action}失败：{err_msg or f'HTTP {resp.status_code}'}"
-
-
-async def upload_skin_by_url(mc_token: str, url: str, variant: SkinVariant) -> str | None:
-    safe_url = validate_http_url(url)
-    if safe_url is None:
-        return "皮肤图片 URL 无效（仅支持 http/https）"
-    try:
-        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, headers=_HTTP_HEADERS) as client:
-            resp = await client.post(
-                _SKINS_URL,
-                headers={
-                    "Authorization": f"Bearer {mc_token}",
-                    "Content-Type": "application/json",
-                },
-                json={"variant": variant, "url": safe_url},
-            )
-    except httpx.HTTPError as exc:
-        logger.warning(f"[鹊桥] URL 换肤异常: {type(exc).__name__}")
-        return "更换皮肤失败，请稍后重试"
-
-    if resp.status_code >= 400:
-        return _format_skin_error(resp, "更换皮肤")
-    return None
 
 
 async def upload_skin_by_bytes(mc_token: str, skin_bytes: bytes, variant: SkinVariant) -> str | None:

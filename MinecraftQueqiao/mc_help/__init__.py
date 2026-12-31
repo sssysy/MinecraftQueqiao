@@ -16,6 +16,7 @@ from gsuid_core.help.draw_new_plugin_help import get_new_help
 
 from ..version import MCQQVersion
 from ..utils.adapter_bridge import is_adapter_available
+from ..utils.resource.resource_path import CONFIG_PATH, RESOURCE_PATH
 
 _HELP_DIR = Path(__file__).resolve().parent
 _HELP_DATA = _HELP_DIR / "help.json"
@@ -142,3 +143,23 @@ async def send_mc_help(bot: Bot, ev: Event) -> None:
 
 
 register_help("MinecraftQueqiao", f"{_PREFIX}帮助", _open_rgba(_ICON))
+
+try:
+    from gsuid_core.utils.backup.hints import register_backup_path
+except ImportError:
+    pass
+else:
+    register_backup_path(
+        "MinecraftQueqiao",
+        CONFIG_PATH,
+        "config",
+        "MinecraftQueqiao 插件配置文件",
+        default_selected=True,
+    )
+    register_backup_path(
+        "MinecraftQueqiao",
+        RESOURCE_PATH,
+        "user_data",
+        "MinecraftQueqiao 插件资源数据",
+        default_selected=True,
+    )

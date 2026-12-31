@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import replace, dataclass
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -64,7 +65,8 @@ class GroupRoute:
     bot_self_id: str
 
 
-_group_routes: dict[tuple[str, str], GroupRoute] = {}
+_MAX_GROUP_ROUTES = 1024
+_group_routes: OrderedDict[tuple[str, str], GroupRoute] = OrderedDict()
 
 
 def record_group_route(
@@ -76,11 +78,15 @@ def record_group_route(
 ) -> None:
     if not group_id or not ws_bot_id:
         return
-    _group_routes[(group_id, qq_bot_id)] = GroupRoute(
+    key = (group_id, qq_bot_id)
+    _group_routes[key] = GroupRoute(
         ws_bot_id=ws_bot_id,
         real_bot_id=real_bot_id,
         bot_self_id=bot_self_id,
     )
+    _group_routes.move_to_end(key)
+    while len(_group_routes) > _MAX_GROUP_ROUTES:
+        _group_routes.popitem(last=False)
 
 
 def clear_relay_state() -> None:
@@ -109,9 +115,11 @@ def _select_group_target(
     if bind.qq_bot_id and bind.qq_bot_id in gss.active_bot and not _is_mc_bot(bind.qq_bot_id, mc_bot_ids):
         return bind.qq_bot_id, bind.qq_bot_id, ""
 
-    for ws_id in gss.active_bot:
-        if not _is_mc_bot(ws_id, mc_bot_ids):
-            return ws_id, bind.qq_bot_id or ws_id, ""
+    if bind.qq_bot_id:
+        platform = bind.qq_bot_id.split(":", 1)[0]
+        for ws_id in gss.active_bot:
+            if not _is_mc_bot(ws_id, mc_bot_ids) and ws_id.split(":", 1)[0] == platform:
+                return ws_id, bind.qq_bot_id, ""
     return None
 
 
@@ -564,7 +572,8 @@ async def handle_qq_message(ev: Event) -> int:
             segments=resolved_segments,
             chat_image_cicode=use_cicode,
         )
-        result, err = await call_broadcast(bind.server_bot_id, formatted)
+        payload: list[object] = list(formatted)
+        result, err = await call_broadcast(bind.server_bot_id, payload)
         if err is not None or result is None:
             logger.warning(f"[鹊桥] 群聊消息转发到 MC 失败 [{bind.server_bot_id}]: {err or '未知错误'}")
             continue

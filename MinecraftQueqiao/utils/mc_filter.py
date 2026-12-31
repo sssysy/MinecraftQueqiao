@@ -99,26 +99,38 @@ def is_fake_player(player_name: str, rules: Sequence[str]) -> bool:
     return False
 
 
+def _strip_mc_namespace(cmd: str) -> str:
+    stripped = cmd.lstrip("/")
+    if stripped.lower().startswith("minecraft:"):
+        return stripped[len("minecraft:") :]
+    return stripped
+
+
 def matches_command_rule(command: str, rules: Sequence[str]) -> bool:
     if not command:
         return False
     cmd_raw = command.strip()
     cmd_no_slash = cmd_raw.lstrip("/")
+    cmd_norm = _strip_mc_namespace(cmd_raw)
     cmd_raw_lower = cmd_raw.lower()
     cmd_lower = cmd_no_slash.lower()
+    cmd_norm_lower = cmd_norm.lower()
 
     for rule in _iter_rules(rules):
         if rule.startswith("r:"):
             pattern = _compile_rule(rule[2:], flags=re.IGNORECASE)
             if pattern is not None and (
-                pattern.search(cmd_raw) is not None or pattern.search(cmd_no_slash) is not None
+                pattern.search(cmd_raw) is not None
+                or pattern.search(cmd_no_slash) is not None
+                or pattern.search(cmd_norm) is not None
             ):
                 return True
         else:
-            p_clean = rule.lstrip("/").lower()
+            p_clean = _strip_mc_namespace(rule).lower()
             p_raw = rule.lower()
             if (
-                cmd_lower.startswith(p_clean)
+                cmd_norm_lower.startswith(p_clean)
+                or cmd_lower.startswith(p_clean)
                 or cmd_raw_lower.startswith(p_raw)
                 or cmd_raw_lower.startswith("/" + p_clean)
             ):

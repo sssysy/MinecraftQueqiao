@@ -2,15 +2,16 @@
 
 import math
 from io import BytesIO
+from typing import TypeAlias
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
 from gsuid_core.logger import logger
 
-type Vec3 = tuple[float, float, float]
-type Vec2 = tuple[float, float]
-type UvBox = tuple[int, int, int, int]
+Vec3: TypeAlias = tuple[float, float, float]
+Vec2: TypeAlias = tuple[float, float]
+UvBox: TypeAlias = tuple[int, int, int, int]
 
 
 @dataclass(frozen=True)

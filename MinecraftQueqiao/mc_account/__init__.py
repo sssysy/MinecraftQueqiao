@@ -12,7 +12,6 @@ from .service import (
     fetch_skin_png,
     fetch_avatar_png,
     reset_active_skin,
-    upload_skin_by_url,
     fetch_official_uuid,
     upload_skin_by_bytes,
     lookup_core_user_uuids,
@@ -107,28 +106,20 @@ async def player_skin_command(bot: Bot, ev: Event) -> None:
 
 @sv_mc_account.on_command("换肤", block=True)
 async def upload_skin_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc换肤 [classic|slim] [皮肤图片URL|附带图片或PNG文件]（含空格请用引号包裹）"
+    usage = "用法：mc换肤 [classic|slim] <附带图片或PNG文件>"
     tokens, parse_err = parse_cmd_args(ev.text)
     if parse_err is not None or tokens is None:
         await bot.send(f"{parse_err or '参数解析失败'}\n{usage}")
         return
     variant: SkinVariant = "classic"
-    skin_url: str | None = None
 
     if len(tokens) == 1:
         parsed_variant = _parse_variant(tokens[0])
-        if parsed_variant is not None:
-            variant = parsed_variant
-        else:
-            skin_url = tokens[0]
-    elif len(tokens) == 2:
-        parsed_variant = _parse_variant(tokens[0])
         if parsed_variant is None:
-            await bot.send(f"参数传递错误\n{usage}")
+            await bot.send(f"不支持直接传入皮肤 URL，请附带 PNG 图片或文件\n{usage}")
             return
         variant = parsed_variant
-        skin_url = tokens[1]
-    elif len(tokens) > 2:
+    elif len(tokens) > 1:
         await bot.send(f"参数传递错误\n{usage}")
         return
 
@@ -136,11 +127,8 @@ async def upload_skin_command(bot: Bot, ev: Event) -> None:
     if err is not None:
         await bot.send(err)
         return
-    if attached_bytes is not None and skin_url is not None:
-        await bot.send(f"请勿同时提供皮肤 URL 与附件\n{usage}")
-        return
-    if attached_bytes is None and skin_url is None:
-        await bot.send(f"请提供皮肤图片 URL 或附带 PNG 图片/文件\n{usage}")
+    if attached_bytes is None:
+        await bot.send(f"请附带 PNG 图片或文件\n{usage}")
         return
 
     mc_token, err = await get_user_mc_token(ev.user_id)
@@ -148,13 +136,7 @@ async def upload_skin_command(bot: Bot, ev: Event) -> None:
         await bot.send(err or "更换皮肤失败")
         return
 
-    if attached_bytes is not None:
-        err = await upload_skin_by_bytes(mc_token, attached_bytes, variant)
-    elif skin_url is not None:
-        err = await upload_skin_by_url(mc_token, skin_url, variant)
-    else:
-        err = f"参数传递错误\n{usage}"
-
+    err = await upload_skin_by_bytes(mc_token, attached_bytes, variant)
     if err is not None:
         await bot.send(err)
         return

@@ -18,7 +18,7 @@ def _register_cape_aliases() -> None:
         if pair in seen:
             continue
         seen.add(pair)
-        ai_alias(clean_display, [clean_alias], plugin="MinecraftQueqiao")
+        ai_alias(clean_display, [clean_alias], scope="MinecraftQueqiao", plugin="MinecraftQueqiao")
 
 
 _register_cape_aliases()

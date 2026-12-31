@@ -57,7 +57,7 @@ def register_mc_agents() -> None:
             display_name="Minecraft 服务器运维与查询代理",
             prompt=_MC_OPS_PROMPT,
             when_to_use="需要查询或操作已接入 MCAdapter 的 Minecraft 服务器状态、在线玩家、服内互动、定时公告、传送点或 TPA 请求时使用。",
-            match_keywords=["MC服务器", "我的世界服务器", "服内公告", "定时公告", "MC玩家", "查服", "MC传送点"],
+            match_keywords=["MC服务器", "我的世界服务器", "服内公告", "MC定时公告", "MC玩家", "MC查服", "MC传送点"],
             tool_packs=[TASK_BASICS_PACK],
             tool_names=_MC_OPS_TOOL_NAMES,
             shared_tool_names=_MC_OPS_SHARED_TOOL_NAMES,

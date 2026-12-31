@@ -103,7 +103,7 @@ async def bind_player_command(bot: Bot, ev: Event) -> None:
         return
 
     if is_for_other and ev.user_pm > 3:
-        await bot.send("无操作权限！", at=True)
+        await bot.send("无操作权限！", at_sender=bool(ev.group_id))
         return
 
     player_name = player_name.strip()
@@ -137,7 +137,7 @@ async def unbind_player_command(bot: Bot, ev: Event) -> None:
         return
 
     if is_for_other and ev.user_pm > 3:
-        await bot.send("无操作权限！", at=True)
+        await bot.send("无操作权限！", at_sender=bool(ev.group_id))
         return
 
     msg = await unbind_player(target_uid, is_for_other=is_for_other)

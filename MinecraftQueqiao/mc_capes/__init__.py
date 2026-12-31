@@ -2,6 +2,7 @@
 
 from gsuid_core.sv import SV
 from gsuid_core.bot import Bot
+from gsuid_core.pool import to_thread
 from gsuid_core.logger import logger
 from gsuid_core.models import Event
 from gsuid_core.ai_core.trigger_bridge import ai_return
@@ -50,6 +51,24 @@ def _ai_return_capes(display_name: str, capes: list[CapeItem]) -> None:
         ai_return("\n".join(lines))
     except Exception as exc:
         logger.warning(f"[鹊桥] ai_return 披风列表提取失败: {type(exc).__name__}")
+
+
+@to_thread
+def _render_my_capes(
+    display_name: str,
+    capes: list[CapeItem],
+    *,
+    avatar_bytes: bytes | None,
+    skin_bytes: bytes | None,
+    skin_variant: str,
+) -> bytes:
+    return draw_my_capes_pil(
+        display_name,
+        capes,
+        avatar_bytes=avatar_bytes,
+        skin_bytes=skin_bytes,
+        skin_variant=skin_variant,
+    )
 
 
 @sv_mc_capes.on_command(
@@ -110,7 +129,7 @@ async def my_capes_command(bot: Bot, ev: Event) -> None:
     display_name = player_name or target_uid
     _ai_return_capes(display_name, capes)
     try:
-        img_bytes = draw_my_capes_pil(
+        img_bytes = await _render_my_capes(
             display_name,
             capes,
             avatar_bytes=avatar_bytes,

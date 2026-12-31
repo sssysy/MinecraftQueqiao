@@ -5,6 +5,7 @@ import asyncio
 from gsuid_core.bot import Bot
 from gsuid_core.logger import logger
 from gsuid_core.models import Event
+from gsuid_core.server import on_core_shutdown
 
 from ..utils.ms_auth import (
     DEFAULT_MS_CLIENT_ID,
@@ -133,3 +134,14 @@ async def logout_account(user_id: str) -> str:
     if result.status == "not_bound":
         return "你尚未绑定或登录微软账号"
     return "你当前尚未登录微软账号"
+
+
+@on_core_shutdown
+async def _cancel_all_pending_logins() -> None:
+    tasks = list(_pending_tasks.values())
+    _pending_tasks.clear()
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)

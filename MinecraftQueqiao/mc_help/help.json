@@ -100,6 +100,24 @@
         "need_ck": false,
         "need_sk": false,
         "need_admin": false
+      },
+      {
+        "name": "uuid",
+        "desc": "",
+        "eg": "uuid",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "正版uuid",
+        "desc": "",
+        "eg": "正版uuid",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
       }
     ]
   },
@@ -303,6 +321,24 @@
         "name": "添加传送点",
         "desc": "",
         "eg": "添加传送点",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "删除传送点",
+        "desc": "",
+        "eg": "删除传送点",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "添加全局传送点",
+        "desc": "",
+        "eg": "添加全局传送点",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
@@ -310,9 +346,9 @@
         "need_admin": true
       },
       {
-        "name": "删除传送点",
+        "name": "删除全局传送点",
         "desc": "",
-        "eg": "删除传送点",
+        "eg": "删除全局传送点",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
