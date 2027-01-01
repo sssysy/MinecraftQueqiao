@@ -358,6 +358,9 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
         if not should_forward_message(parsed_cmd.command, filter_list, whitelist_mode=whitelist_mode):
             return 0
         parsed_event = parsed_cmd
+    else:
+        # 保留兜底分支以保证 parsed_event 在类型检查中已绑定
+        return 0
 
     qq_message = _format_meta_event(
         parsed_event,

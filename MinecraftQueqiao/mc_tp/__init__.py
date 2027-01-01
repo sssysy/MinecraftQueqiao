@@ -171,6 +171,9 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
         return
 
     if explicit_dim is None or explicit_coords is None:
+        if actor is None:
+            await _reply(bot, ev, "未能识别当前玩家")
+            return
         live_actor, live_err = await _resolve_live_actor(ev, server.bot_id, actor)
         if live_err is not None or live_actor is None:
             await _reply(bot, ev, live_err or "未能识别当前在线玩家")
@@ -191,7 +194,7 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     else:
         dimension = explicit_dim
         vx, vy, vz = explicit_coords
-        if not is_global:
+        if not is_global and actor is not None:
             owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
     creator = get_sender_display_name(ev) if is_known_mc_bot(ev.bot_id) else ev.user_id
@@ -239,7 +242,7 @@ async def _handle_remove_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> No
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    if not is_global:
+    if not is_global and actor is not None:
         owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
     msg, del_err = await remove_waypoint(
@@ -344,6 +347,9 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
         return
 
     if raw_target is None:
+        if actor is None:
+            await _reply(bot, ev, "未能识别当前玩家")
+            return
         target, target_err = await _resolve_live_actor(ev, server.bot_id, actor)
     else:
         target, target_err = await resolve_online_player(server.bot_id, raw_target, label="目标玩家")
