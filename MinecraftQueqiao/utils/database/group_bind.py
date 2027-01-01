@@ -4,6 +4,7 @@ from typing import Literal
 from dataclasses import dataclass
 
 from sqlmodel import Field, col, select
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from gsuid_core.webconsole.mount_app import PageSchema, GsAdminModel, site
@@ -202,6 +203,12 @@ class MCQQBind(BaseIDModel, table=True):
         session: AsyncSession,
     ) -> "list[MCQQBind]":
         return list((await session.execute(select(cls).order_by(col(cls.id)))).scalars().all())
+
+    @classmethod
+    @with_read_session
+    async def count_all(cls, session: AsyncSession) -> int:
+        stmt = select(func.count(col(cls.id)))
+        return int((await session.execute(stmt)).scalar_one())
 
 
 @site.register_admin

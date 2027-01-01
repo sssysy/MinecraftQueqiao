@@ -206,6 +206,18 @@ class MCQQUserBind(BaseModel, table=True):
             await session.delete(row)
         return old_name
 
+    @classmethod
+    @with_read_session
+    async def count_bound(cls, session: AsyncSession) -> int:
+        stmt = select(func.count(col(cls.id)))
+        return int((await session.execute(stmt)).scalar_one())
+
+    @classmethod
+    @with_read_session
+    async def count_logged_in(cls, session: AsyncSession) -> int:
+        stmt = select(func.count(col(cls.id))).where(col(cls.token) != "")
+        return int((await session.execute(stmt)).scalar_one())
+
 
 @site.register_admin
 class MCQQUserBindAdmin(GsAdminModel):
