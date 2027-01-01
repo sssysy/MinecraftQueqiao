@@ -111,6 +111,3 @@ class TpaManager:
         for key in expired_keys:
             del self._pending[key]
         return len(expired_keys)
-
-    def clear(self) -> None:
-        self._pending.clear()

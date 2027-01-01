@@ -50,7 +50,7 @@ async def add_poll_command(bot: Bot, ev: Event) -> None:
         return
 
     if not (raw_interval.isascii() and raw_interval.isdigit()):
-        await bot.send(f"间隔秒数必须是正整数\n{usage}")
+        await bot.send(f"间隔秒数必须是 10 到 2592000 之间的整数\n{usage}")
         return
 
     msg, err = await upsert_poll_item(

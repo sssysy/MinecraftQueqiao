@@ -16,8 +16,7 @@ from ..mc_tp.service import (
     resolve_online_player,
     get_player_pos_and_dimension,
 )
-from ..mc_rcon.service import execute_rcon, is_rcon_admin, _resolve_rcon_target
-from ..utils.mc_filter import is_command_allowed
+from ..mc_rcon.service import execute_rcon, is_rcon_admin
 from ..utils.user_select import (
     PlayerIdentity,
     get_sender_uuid,
@@ -25,7 +24,6 @@ from ..utils.user_select import (
     get_sender_display_name,
 )
 from ..mc_server.resolver import ResolvedServer, resolve_server_by_ref, resolve_target_server
-from ..mc_config.mc_config import get_bool_config, get_str_list_config
 from ..mc_interact.service import send_title, send_actionbar, send_broadcast, send_private_message
 from ..utils.adapter_bridge import is_known_mc_bot, is_adapter_available, get_adapter_server_status
 from ..utils.database.user_bind import MCQQUserBind
@@ -50,25 +48,9 @@ def _rcon_visible(ctx: RunContext[ToolContext]) -> bool:
     return ev.user_pm == 0 or is_rcon_admin(ev.user_id, ev.group_id or "")
 
 
-async def _check_rcon_access(
-    ev: Event | None,
-    command: str = "",
-    server_ref: str | None = None,
-) -> tuple[bool, str]:
+def _check_rcon_access(ev: Event | None) -> tuple[bool, str]:
     if ev is None or (ev.user_pm != 0 and not is_rcon_admin(ev.user_id, ev.group_id or "")):
         return False, "无 RCON 操作权限"
-    cleaned = command.strip()
-    if not cleaned:
-        return True, ""
-    if server_ref is not None and server_ref.strip():
-        cmd_to_check = cleaned
-    else:
-        target, _ = await _resolve_rcon_target(ev.group_id or "", ev.bot_id, cleaned.split())
-        cmd_to_check = target[1] if target is not None else cleaned
-    whitelist_mode = get_bool_config("rcon_whitelist_mode", default=False)
-    filter_list = get_str_list_config("rcon_filter_list")
-    if not is_command_allowed(cmd_to_check, filter_list, whitelist_mode=whitelist_mode):
-        return False, "该指令不在白名单中" if whitelist_mode else "该指令已被黑名单屏蔽"
     return True, ""
 
 

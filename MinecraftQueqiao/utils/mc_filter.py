@@ -53,8 +53,6 @@ def match_and_trim_prefix(text: str, prefixes: Sequence[str]) -> tuple[bool, str
                 return True, text
         elif stripped.startswith(p):
             return True, stripped[len(p) :].lstrip()
-        elif text.startswith(p):
-            return True, text[len(p) :].lstrip()
     return False, text
 
 
@@ -69,7 +67,7 @@ def is_blacklisted(text: str, blacklist: Sequence[str]) -> bool:
             pattern = _compile_rule(p[2:])
             if pattern is not None and pattern.search(text) is not None:
                 return True
-        elif stripped.startswith(p) or text.startswith(p):
+        elif stripped.startswith(p):
             return True
     return False
 
@@ -128,12 +126,7 @@ def matches_command_rule(command: str, rules: Sequence[str]) -> bool:
         else:
             p_clean = _strip_mc_namespace(rule).lower()
             p_raw = rule.lower()
-            if (
-                cmd_norm_lower.startswith(p_clean)
-                or cmd_lower.startswith(p_clean)
-                or cmd_raw_lower.startswith(p_raw)
-                or cmd_raw_lower.startswith("/" + p_clean)
-            ):
+            if cmd_norm_lower.startswith(p_clean) or cmd_lower.startswith(p_clean) or cmd_raw_lower.startswith(p_raw):
                 return True
     return False
 

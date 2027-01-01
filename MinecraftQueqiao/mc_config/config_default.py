@@ -153,7 +153,7 @@ CONFIG_DEFAULT: dict[str, GSC] = {
     ),
     "at_query_account_enabled": GsBoolConfig(
         "允许 @ 他人查询账户",
-        "开启后 mc头像/mc皮肤/mc我的披风 支持 @用户 查询他人",
+        "开启后 mc头像/mc皮肤/mc我的披风/mcuuid/mc正版uuid 支持 @用户 查询他人",
         False,
     ),
 }

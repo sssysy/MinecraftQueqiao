@@ -139,7 +139,7 @@ def validate_skin_png(skin_bytes: bytes) -> str | None:
         return "皮肤文件不是有效的图片（仅支持 PNG）"
 
     if fmt != "PNG":
-        return "皮肤图片必须为 PNG 格式（若群聊压缩了图片，请改用文件发送或提供直链 URL）"
+        return "皮肤图片必须为 PNG 格式（若群聊压缩了图片，请改用文件发送）"
     if size not in {(64, 64), (64, 32)}:
         return f"皮肤尺寸必须为 64x64 或 64x32（当前为 {size[0]}x{size[1]}）"
     return None

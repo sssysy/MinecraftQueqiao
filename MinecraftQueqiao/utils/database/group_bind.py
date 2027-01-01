@@ -164,47 +164,6 @@ class MCQQBind(BaseIDModel, table=True):
         return True
 
     @classmethod
-    @with_session
-    async def delete_by_server(
-        cls,
-        session: AsyncSession,
-        server_bot_id: str,
-    ) -> int:
-        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
-        rows = list((await session.execute(stmt)).scalars().all())
-        if not rows:
-            return 0
-
-        affected: set[tuple[str, str]] = {(row.group_id, row.qq_bot_id) for row in rows if row.is_default}
-        for row in rows:
-            await session.delete(row)
-
-        # 若被删服务器曾为某群默认服，自动顺延最早的剩余绑定
-        for group_id, qq_bot_id in affected:
-            rem_stmt = (
-                select(cls)
-                .where(
-                    col(cls.group_id) == group_id,
-                    col(cls.qq_bot_id) == qq_bot_id,
-                    col(cls.server_bot_id) != server_bot_id,
-                )
-                .order_by(col(cls.id))
-            )
-            remaining = list((await session.execute(rem_stmt)).scalars().all())
-            if remaining and not any(item.is_default for item in remaining):
-                remaining[0].is_default = True
-                session.add(remaining[0])
-        return len(rows)
-
-    @classmethod
-    @with_read_session
-    async def list_all(
-        cls,
-        session: AsyncSession,
-    ) -> "list[MCQQBind]":
-        return list((await session.execute(select(cls).order_by(col(cls.id)))).scalars().all())
-
-    @classmethod
     @with_read_session
     async def count_all(cls, session: AsyncSession) -> int:
         stmt = select(func.count(col(cls.id)))

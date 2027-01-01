@@ -1,6 +1,5 @@
 from typing import Literal
 from dataclasses import dataclass
-from collections.abc import Mapping
 
 from gsuid_core.logger import logger
 from gsuid_core.meta_plugins import import_api
@@ -64,14 +63,6 @@ def list_adapter_servers() -> tuple[list[AdapterServerStatus] | None, str | None
     return statuses, None
 
 
-def count_connected_servers() -> int:
-    if import_api("MCAdapter") is None:
-        return 0
-    from MCAdapter.api import api
-
-    return sum(1 for srv in api.list_servers() if srv.connected)
-
-
 def is_known_mc_bot(bot_id: str) -> bool:
     if not bot_id or import_api("MCAdapter") is None:
         return False
@@ -98,33 +89,6 @@ def get_adapter_server_status(bot_id: str) -> AdapterServerStatus | None:
                 chat_image_cicode=srv.chat_image_cicode,
             )
     return None
-
-
-async def call_action(
-    bot_id: str,
-    action: str,
-    data: Mapping[str, object] | None = None,
-    *,
-    timeout: float | None = None,
-) -> tuple[AdapterCallResult | None, str | None]:
-    if import_api("MCAdapter") is None:
-        return None, ADAPTER_MISSING_MSG
-    from MCAdapter.api import QueqiaoApiError, api
-
-    try:
-        resp = await api.call(bot_id, action, data, timeout=timeout)
-    except QueqiaoApiError as exc:
-        return None, _format_api_error(exc.bot_id, exc.action, exc.reason, exc.code)
-    return (
-        AdapterCallResult(
-            api=resp.api,
-            code=resp.code,
-            status=resp.status,
-            message=resp.message,
-            data=resp.data,
-        ),
-        None,
-    )
 
 
 async def call_broadcast(

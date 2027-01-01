@@ -181,12 +181,9 @@ async def format_group_binds(group_id: str, qq_bot_id: str) -> str:
                 srv = adapter_map[peer_id]
                 label = _format_bot_label(peer_id, adapter_map)
                 conn_label = _format_adapter_state(srv)
-            elif not adapter_available:
-                label = peer_id
-                conn_label = "无适配器"
             else:
                 label = f"{peer_id}（未在 MCAdapter 配置）"
-                conn_label = "在线" if is_server_connected(peer_id) else "离线"
+                conn_label = "在线"
             lines.append(f"- {label} [{conn_label}]")
         return "\n".join(lines)
 

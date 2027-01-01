@@ -15,10 +15,6 @@ class PlayerIdentity:
     def key(self) -> str:
         return self.uuid if self.uuid is not None else self.name
 
-    @property
-    def selector(self) -> str:
-        return self.uuid if self.uuid is not None else self.name
-
 
 def normalize_player_uuid(raw: str | None) -> str | None:
     if raw is None:

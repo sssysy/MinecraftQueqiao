@@ -31,40 +31,6 @@ class MCQQWaypoint(BaseIDModel, table=True):
 
     @classmethod
     @with_read_session
-    async def get_by_name(
-        cls,
-        session: AsyncSession,
-        server_bot_id: str,
-        name: str,
-        *,
-        is_global: bool = True,
-        owner_player: str = "",
-    ) -> "MCQQWaypoint | None":
-        if is_global:
-            stmt = (
-                select(cls)
-                .where(
-                    col(cls.server_bot_id) == server_bot_id,
-                    col(cls.name) == name,
-                    col(cls.is_global).is_(True),
-                )
-                .order_by(col(cls.id))
-            )
-        else:
-            stmt = (
-                select(cls)
-                .where(
-                    col(cls.server_bot_id) == server_bot_id,
-                    col(cls.name) == name,
-                    col(cls.is_global).is_(False),
-                    col(cls.owner_player) == owner_player,
-                )
-                .order_by(col(cls.id))
-            )
-        return (await session.execute(stmt)).scalars().first()
-
-    @classmethod
-    @with_read_session
     async def get_accessible(
         cls,
         session: AsyncSession,
@@ -122,16 +88,6 @@ class MCQQWaypoint(BaseIDModel, table=True):
         return list((await session.execute(stmt)).scalars().all())
 
     @classmethod
-    @with_read_session
-    async def list_by_server(
-        cls,
-        session: AsyncSession,
-        server_bot_id: str,
-    ) -> "list[MCQQWaypoint]":
-        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
-        return list((await session.execute(stmt)).scalars().all())
-
-    @classmethod
     @with_session
     async def upsert_waypoint(
         cls,
@@ -177,8 +133,6 @@ class MCQQWaypoint(BaseIDModel, table=True):
             target.y = y
             target.z = z
             target.creator = creator
-            target.is_global = is_global
-            target.owner_player = scoped_owner
             session.add(target)
             for duplicate in rows[1:]:
                 await session.delete(duplicate)
@@ -237,19 +191,6 @@ class MCQQWaypoint(BaseIDModel, table=True):
         for row in rows:
             await session.delete(row)
         return True
-
-    @classmethod
-    @with_session
-    async def delete_by_server(
-        cls,
-        session: AsyncSession,
-        server_bot_id: str,
-    ) -> int:
-        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
-        rows = list((await session.execute(stmt)).scalars().all())
-        for row in rows:
-            await session.delete(row)
-        return len(rows)
 
 
 @site.register_admin

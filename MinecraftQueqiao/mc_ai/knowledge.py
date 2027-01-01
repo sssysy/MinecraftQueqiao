@@ -38,7 +38,7 @@ async def _register_mcqq_knowledge() -> None:
                 "## 独立功能（无需安装 MCAdapter）\n"
                 "- 角色绑定：`mc绑定`、`mc解绑`、`mc查看`。\n"
                 "- 微软账号登录：`mc登录`、`mc登出`。\n"
-                "- 外观查询与管理：`mc头像`、`mc皮肤`、`mc换肤`、`mc重置皮肤`。\n"
+                "- 外观查询与管理：`mc头像`、`mc皮肤`、`mc换肤`、`mc重置皮肤`、`mcuuid`（`mc正版uuid`）。\n"
                 "- 披风管理：`mc我的披风`（`mc披风列表`/`mc披风`）、`mc切换披风`。\n"
                 "- 帮助菜单：`mc帮助`。\n\n"
                 "## 群服互联功能（需安装并配置 MCAdapter）\n"
@@ -55,9 +55,9 @@ async def _register_mcqq_knowledge() -> None:
                 "- `mc登录` 通过微软 OAuth 设备码授权取得正版登录态；换肤、重置皮肤、查披风、切换披风依赖登录态。\n"
                 "- 更换绑定的玩家名会清除原有微软登录态，如需继续使用登录态功能请重新执行 `mc登录`。\n\n"
                 "## 定时公告调度规则\n"
-                "- 间隔秒数：10 到 2592000 之间的整数（最长 30 天）。\n"
-                "- 5 位 Cron 表达式：使用 `Asia/Shanghai` 时区，星期字段遵循标准 crontab（0 和 7 均表示周日）。\n"
-                "- Unix 时间戳：支持 10 位秒级或 13 位毫秒级，仅执行一次，过期后自动关闭。\n"
+                "- 间隔秒数：10 到 2592000 之间的整数（最长 30 天）；文本指令 `mc添加公告` 仅支持此格式。\n"
+                "- 5 位 Cron 表达式（仅 AI 工具 `upsert_scheduled_poll_tool` 支持）：使用 `Asia/Shanghai` 时区，星期字段遵循标准 crontab（0 和 7 均表示周日）。\n"
+                "- Unix 时间戳（仅 AI 工具 `upsert_scheduled_poll_tool` 支持）：支持 10 位秒级或 13 位毫秒级，仅执行一次，过期后自动关闭。\n"
             ),
             tags=["MinecraftQueqiao", "Minecraft", "mc", "命令指南", "群服互联", "定时公告"],
         )

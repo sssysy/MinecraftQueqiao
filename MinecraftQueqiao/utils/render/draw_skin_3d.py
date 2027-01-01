@@ -364,8 +364,6 @@ def render_skin_3d(
                 uv_d,
                 inflate=inflate,
             )
-            if mirror_faces:
-                outer = _mirror_face_uvs(outer)
         depth = _transform_point(center, yaw, pitch)[2]
         parts.append(
             _PartDef(
@@ -429,8 +427,6 @@ def render_skin_3d(
             for face in part.outer_faces:
                 if _transform_point(face.normal, yaw, pitch)[2] < -1e-4:
                     tex = part.texture.crop(face.uv)
-                    if part.mirror_faces:
-                        tex = tex.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                     _paste_face(canvas, tex, face, face.shade * 0.9, yaw, pitch, scale, origin_x, origin_y)
 
         for face in part.inner_faces:
@@ -444,8 +440,6 @@ def render_skin_3d(
             for face in part.outer_faces:
                 if _transform_point(face.normal, yaw, pitch)[2] > 1e-4:
                     tex = part.texture.crop(face.uv)
-                    if part.mirror_faces:
-                        tex = tex.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                     _paste_face(canvas, tex, face, face.shade, yaw, pitch, scale, origin_x, origin_y)
 
     return canvas.resize((width, height), Image.Resampling.LANCZOS)

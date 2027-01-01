@@ -129,19 +129,6 @@ class MCQQPoll(BaseIDModel, table=True):
             await session.delete(row)
         return True
 
-    @classmethod
-    @with_session
-    async def delete_by_server(
-        cls,
-        session: AsyncSession,
-        server_bot_id: str,
-    ) -> int:
-        stmt = select(cls).where(col(cls.server_bot_id) == server_bot_id).order_by(col(cls.id))
-        rows = list((await session.execute(stmt)).scalars().all())
-        for row in rows:
-            await session.delete(row)
-        return len(rows)
-
 
 @site.register_admin
 class MCQQPollAdmin(GsAdminModel):

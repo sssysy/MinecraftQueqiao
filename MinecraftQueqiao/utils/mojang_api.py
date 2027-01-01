@@ -218,13 +218,6 @@ def render_front_face(skin_bytes: bytes, size: int = PLAYER_AVATAR_SIZE) -> byte
         return None
 
 
-async def fetch_player_avatar_by_uuid(uuid: str) -> bytes | None:
-    skin = await fetch_skin_texture_by_uuid(uuid)
-    if skin is None:
-        return None
-    return render_front_face(skin)
-
-
 async def fetch_player_avatar(player_name: str) -> bytes | None:
     skin = await fetch_skin_texture(player_name)
     if skin is None:

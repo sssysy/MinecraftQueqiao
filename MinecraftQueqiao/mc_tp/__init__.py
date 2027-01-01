@@ -171,9 +171,6 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
         return
 
     if explicit_dim is None or explicit_coords is None:
-        if actor is None:
-            await _reply(bot, ev, "未能识别当前玩家")
-            return
         live_actor, live_err = await _resolve_live_actor(ev, server.bot_id, actor)
         if live_err is not None or live_actor is None:
             await _reply(bot, ev, live_err or "未能识别当前在线玩家")
@@ -194,7 +191,7 @@ async def _handle_add_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> None:
     else:
         dimension = explicit_dim
         vx, vy, vz = explicit_coords
-        if not is_global and actor is not None:
+        if not is_global:
             owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
     creator = get_sender_display_name(ev) if is_known_mc_bot(ev.bot_id) else ev.user_id
@@ -242,7 +239,7 @@ async def _handle_remove_waypoint(bot: Bot, ev: Event, *, is_global: bool) -> No
         await _reply(bot, ev, srv_err or "未找到目标服务器")
         return
 
-    if not is_global and actor is not None:
+    if not is_global:
         owner_player = await _resolve_waypoint_owner_key(ev, server.bot_id, actor)
 
     msg, del_err = await remove_waypoint(
@@ -282,14 +279,14 @@ async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
 当用户询问 Minecraft 服务器有哪些传送点、全局传送点或个人传送点时调用（对应命令前缀 mc，需安装 MCAdapter）。
 
 Args:
-    text: 可选服务器标识（bot_id 或服名），留空查询当前主服务器；含空格请用引号包裹。
-          例如 ""、"survival"、'"我的 生存服"'
+    text: 可选服务器 bot_id，留空查询当前主服务器。
+          例如 ""、"survival"
 """,
     covers=["传送点列表", "MC传送点", "有哪些传送点", "查看坐标点", "waypoint列表"],
     aliases=["MC·传送点列表", "MC·查看可用传送点"],
 )
 async def list_waypoints_command(bot: Bot, ev: Event) -> None:
-    usage = f"用法：{_PREFIX}传送点列表 [服务器]（含空格请用引号包裹）"
+    usage = f"用法：{_PREFIX}传送点列表 [bot_id]"
     tokens, parse_err = parse_cmd_args(ev.text)
     if tokens is None:
         await _reply(bot, ev, parse_err if parse_err is not None else "参数解析失败")
@@ -347,9 +344,6 @@ async def teleport_command(bot: Bot, ev: Event) -> None:
         return
 
     if raw_target is None:
-        if actor is None:
-            await _reply(bot, ev, "未能识别当前玩家")
-            return
         target, target_err = await _resolve_live_actor(ev, server.bot_id, actor)
     else:
         target, target_err = await resolve_online_player(server.bot_id, raw_target, label="目标玩家")

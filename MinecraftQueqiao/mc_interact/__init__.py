@@ -128,17 +128,17 @@ async def private_message_command(bot: Bot, ev: Event) -> None:
     block=True,
     to_ai="""查询MC服务器实时运行状态
 
-当用户询问 Minecraft 服务器是否在线、TPS、延迟、版本或在线人数等实时状态时调用（对应命令前缀 mc，需安装 MCAdapter）。
+当用户询问 Minecraft 服务器是否在线、版本、MOTD 或在线人数等实时状态时调用（对应命令前缀 mc，需安装 MCAdapter）。
 
 Args:
-    text: 可选服务器标识（bot_id 或服名），留空查询当前群主服务器；含空格请用引号包裹。
-          例如 ""、"survival"、'"我的 生存服"'
+    text: 可选服务器 bot_id，留空查询当前群主服务器。
+          例如 ""、"survival"
 """,
-    covers=["MC服务器状态", "服状态", "查询MC服状态", "TPS", "服务器在线人数", "MC查服"],
+    covers=["MC服务器状态", "服状态", "查询MC服状态", "服务器在线人数", "MC查服"],
     aliases=["MC·服务器状态", "MC·查服状态"],
 )
 async def server_status_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc服务器状态 [服务器]（含空格请用引号包裹）"
+    usage = "用法：mc服务器状态 [bot_id]"
     tokens, parse_err = parse_cmd_args(ev.text)
     if tokens is None:
         await bot.send(parse_err if parse_err is not None else "参数解析失败")
@@ -163,14 +163,14 @@ async def server_status_command(bot: Bot, ev: Event) -> None:
 当用户询问现在谁在玩 Minecraft、服里有哪些人或查看在线玩家名单时调用（对应命令前缀 mc，需安装 MCAdapter）。
 
 Args:
-    text: 可选服务器标识（bot_id 或服名），留空查询当前群主服务器；含空格请用引号包裹。
-          例如 ""、"survival"、'"我的 生存服"'
+    text: 可选服务器 bot_id，留空查询当前群主服务器。
+          例如 ""、"survival"
 """,
     covers=["在线玩家", "MC在线玩家", "谁在玩MC", "服务器有哪些人", "在线名单"],
     aliases=["MC·在线玩家", "MC·查看在线名单"],
 )
 async def player_list_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc在线玩家 [服务器]（含空格请用引号包裹）"
+    usage = "用法：mc在线玩家 [bot_id]"
     tokens, parse_err = parse_cmd_args(ev.text)
     if tokens is None:
         await bot.send(parse_err if parse_err is not None else "参数解析失败")
@@ -192,11 +192,11 @@ async def player_list_command(bot: Bot, ev: Event) -> None:
     block=True,
     to_ai="""查询MC服务器内指定玩家信息
 
-当用户询问某个 Minecraft 玩家在服内的坐标、维度、血量、饥饿度或等级等状态时调用（对应命令前缀 mc，需安装 MCAdapter）。
+当用户询问某个 Minecraft 玩家在服内的坐标、OP 状态、血量或等级等状态时调用（对应命令前缀 mc，需安装 MCAdapter）。
 
 Args:
-    text: "<玩家名>" 或 "<服务器> <玩家名>"，留空服务器时查询当前群主服务器；含空格请用引号包裹。
-          例如 "Steve"、"survival Steve"、'"我的 生存服" Steve'
+    text: "<玩家名>" 或 "<bot_id> <玩家名>"，留空服务器时查询当前群主服务器；玩家名含空格请用引号包裹。
+          例如 "Steve"、"survival Steve"
 """,
     covers=["玩家信息", "MC玩家信息", "查玩家状态", "玩家坐标", "玩家血量", "玩家等级"],
     aliases=["MC·玩家信息", "MC·查询玩家详情"],

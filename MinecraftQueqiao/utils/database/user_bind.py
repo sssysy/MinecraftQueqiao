@@ -67,16 +67,6 @@ class MCQQUserBind(BaseModel, table=True):
         return (await session.execute(stmt)).scalars().first()
 
     @classmethod
-    @with_read_session
-    async def get_by_player_name(
-        cls,
-        session: AsyncSession,
-        player_name: str,
-    ) -> "MCQQUserBind | None":
-        stmt = select(cls).where(func.lower(col(cls.player_name)) == player_name.lower()).order_by(col(cls.id))
-        return (await session.execute(stmt)).scalars().first()
-
-    @classmethod
     @with_session
     async def bind_player(
         cls,

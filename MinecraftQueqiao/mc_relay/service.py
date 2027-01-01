@@ -50,7 +50,6 @@ from ..mc_config.mc_config import get_str_config, get_bool_config, get_str_list_
 from ..utils.adapter_bridge import (
     AdapterServerStatus,
     call_broadcast,
-    is_known_mc_bot,
     is_server_connected,
     list_adapter_servers,
     get_adapter_server_status,
@@ -87,10 +86,6 @@ def record_group_route(
     _group_routes.move_to_end(key)
     while len(_group_routes) > _MAX_GROUP_ROUTES:
         _group_routes.popitem(last=False)
-
-
-def clear_relay_state() -> None:
-    _group_routes.clear()
 
 
 def _resolve_server_name(server: AdapterServerStatus) -> str:
@@ -156,9 +151,6 @@ async def deliver_to_bound_groups(server_bot_id: str, message: str) -> int:
 
 
 async def deliver_to_connected_servers(source_bot_id: str, message: str) -> int:
-    if not get_bool_config("mc_to_mc_enabled", default=False):
-        return 0
-
     raw_servers, _ = list_adapter_servers()
     if raw_servers is None:
         return 0
@@ -366,8 +358,6 @@ async def handle_mc_meta(server_bot_id: str, meta_type: str, data: object) -> in
         if not should_forward_message(parsed_cmd.command, filter_list, whitelist_mode=whitelist_mode):
             return 0
         parsed_event = parsed_cmd
-    else:
-        return 0
 
     qq_message = _format_meta_event(
         parsed_event,
@@ -420,7 +410,7 @@ def _collect_qq_segments(ev: Event) -> tuple[list[RelaySegment], bool]:
                 has_at = True
                 segments.append(RelaySegment(kind="at", text=uid))
         elif mtype == "image":
-            segments.append(RelaySegment(kind="image", text="[图片]", url=_extract_http_url(data)))
+            segments.append(RelaySegment(kind="image", url=_extract_http_url(data)))
         elif mtype == "file":
             raw_file = str(data)
             name, _, file_url = raw_file.partition("|")
@@ -435,16 +425,16 @@ def _collect_qq_segments(ev: Event) -> tuple[list[RelaySegment], bool]:
                 )
             )
         elif mtype == "video":
-            segments.append(RelaySegment(kind="video", text="[视频]", url=_extract_http_url(data)))
+            segments.append(RelaySegment(kind="video", url=_extract_http_url(data)))
         elif mtype == "record":
-            segments.append(RelaySegment(kind="record", text="[语音]", url=_extract_http_url(data)))
+            segments.append(RelaySegment(kind="record", url=_extract_http_url(data)))
         elif mtype == "reply":
             reply_text = str(data).strip()
-            segments.append(RelaySegment(kind="reply", text="[回复]", hover=reply_text))
+            segments.append(RelaySegment(kind="reply", hover=reply_text))
         elif mtype == "node":
             node_items = normalize_node_items(data)
             preview = format_node_preview(node_items) if node_items else ""
-            segments.append(RelaySegment(kind="node", text="[合并转发]", hover=preview))
+            segments.append(RelaySegment(kind="node", hover=preview))
         elif mtype in {"face", "emoji"}:
             url = _extract_http_url(data)
             hover = ""
@@ -452,7 +442,7 @@ def _collect_qq_segments(ev: Event) -> tuple[list[RelaySegment], bool]:
                 raw_id = str(data).strip()
                 if raw_id:
                     hover = f"表情ID: {raw_id}"
-            segments.append(RelaySegment(kind=mtype, text="[表情]", url=url, hover=hover))
+            segments.append(RelaySegment(kind=mtype, url=url, hover=hover))
         else:
             url = _extract_http_url(data)
             segments.append(RelaySegment(kind=mtype, text=f"[{mtype}]", url=url))
@@ -493,8 +483,6 @@ async def _resolve_user_name(bot_id: str, user_id: str, group_id: str) -> str:
 
 async def handle_qq_message(ev: Event) -> int:
     if ev.user_type != "group" or not ev.group_id:
-        return 0
-    if ev.bot_id and is_known_mc_bot(ev.bot_id):
         return 0
 
     record_group_route(
