@@ -3,6 +3,7 @@
 from gsuid_core.sv import SV
 from gsuid_core.bot import Bot
 from gsuid_core.models import Event
+from gsuid_core.segment import MessageSegment
 
 from .bind_service import bind_player, get_bind_info, unbind_player
 from .login_service import logout_account, start_device_login
@@ -40,6 +41,26 @@ async def ms_login_command(bot: Bot, ev: Event) -> None:
     if tokens:
         await bot.send("参数传递错误\n用法：mc登录")
         return
+    if ev.user_type == "group" and ev.group_id:
+        resp = await bot.receive_resp(
+            reply=[
+                MessageSegment.at(ev.user_id),
+                MessageSegment.text(
+                    "【安全提醒】\n"
+                    "登录后将获取访问 Xbox Live 个人资料信息和关联数据，并登录它的各项服务的权限。"
+                    "可操作功能包括但不限于读取玩家代号、好友列表、活动、统计信息和排名、设置以及共享的内容。\n\n"
+                    "当前在群聊中进行登录操作，更建议在私聊中进行。\n"
+                    "如需继续在群聊中登录请发送【确认登录】"
+                ),
+            ],
+            timeout=60,
+        )
+        if resp is None:
+            await bot.send([MessageSegment.at(ev.user_id), MessageSegment.text(" 登录确认已超时，已取消登录。")])
+            return
+        if resp.text.strip() != "确认登录":
+            await bot.send([MessageSegment.at(ev.user_id), MessageSegment.text(" 已取消登录！")])
+            return
     await start_device_login(bot, ev)
 
 
