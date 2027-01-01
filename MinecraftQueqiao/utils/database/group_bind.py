@@ -27,7 +27,7 @@ class MCQQBind(BaseIDModel, table=True):
     group_id: str = Field(default="", index=True, title="群ID")
     qq_bot_id: str = Field(default="", index=True, title="QQ机器人ID")
     server_bot_id: str = Field(default="", index=True, title="服务器BotID")
-    is_default: bool = Field(default=False, title="默认服务器")
+    is_default: bool = Field(default=False, title="主服务器")
 
     @classmethod
     @with_read_session

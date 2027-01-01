@@ -282,7 +282,7 @@ async def remove_waypoint_command(bot: Bot, ev: Event) -> None:
 当用户询问 Minecraft 服务器有哪些传送点、全局传送点或个人传送点时调用（对应命令前缀 mc，需安装 MCAdapter）。
 
 Args:
-    text: 可选服务器标识（bot_id 或服名），留空查询当前默认服务器；含空格请用引号包裹。
+    text: 可选服务器标识（bot_id 或服名），留空查询当前主服务器；含空格请用引号包裹。
           例如 ""、"survival"、'"我的 生存服"'
 """,
     covers=["传送点列表", "MC传送点", "有哪些传送点", "查看坐标点", "waypoint列表"],

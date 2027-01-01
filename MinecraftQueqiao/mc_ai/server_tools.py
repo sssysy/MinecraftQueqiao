@@ -153,7 +153,7 @@ async def broadcast_mc_message(
     Args:
         ev: 触发事件上下文，用于解析目标服务器。
         message: 要广播的文本消息。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         发送结果或错误原因。
@@ -186,7 +186,7 @@ async def send_mc_actionbar(
     Args:
         ev: 触发事件上下文，用于解析目标服务器。
         message: 显示在玩家物品栏上方的动作栏文本。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         发送结果或错误原因。
@@ -221,7 +221,7 @@ async def send_mc_title(
         ev: 触发事件上下文，用于解析目标服务器。
         title: 主标题文本。
         subtitle: 可选副标题文本。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         发送结果或错误原因。
@@ -256,7 +256,7 @@ async def send_mc_private_msg(
         ev: 触发事件上下文，用于解析目标服务器。
         nickname: 目标在线玩家昵称。
         message: 私聊消息正文。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         发送结果或错误原因。
@@ -299,7 +299,7 @@ async def add_mc_waypoint(
         y: 可选 Y 坐标。
         z: 可选 Z 坐标。
         is_global: 是否为全局传送点，默认 False（私有）；True 需群管理员或更高权限。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         操作结果或错误原因。
@@ -384,7 +384,7 @@ async def remove_mc_waypoint(
         ev: 触发事件上下文，用于解析目标服务器与归属玩家。
         name: 要删除的传送点名称。
         is_global: 是否为全局传送点，默认 False（私有）；True 需群管理员或更高权限。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         操作结果或错误原因。
@@ -435,7 +435,7 @@ async def teleport_mc_waypoint(
         ev: 触发事件上下文，用于解析目标服务器与操作者身份。
         waypoint_name: 目标传送点名称。
         player_name: 可选目标玩家名；留空时传送当前触发者已绑定的角色。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         传送结果或错误原因。
@@ -498,7 +498,7 @@ async def request_mc_tpa(
     Args:
         ev: 触发事件上下文，用于解析请求者玩家名与目标服务器。
         target_player: 目标玩家昵称。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         请求结果或错误原因。
@@ -547,7 +547,7 @@ async def accept_mc_tpa(
     Args:
         ev: 触发事件上下文，用于解析当前玩家与目标服务器。
         requester: 可选请求者玩家名；留空时接受最近一条待处理请求。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         处理结果或错误原因。
@@ -593,7 +593,7 @@ async def deny_mc_tpa(
     Args:
         ev: 触发事件上下文，用于解析当前玩家与目标服务器。
         requester: 可选请求者玩家名；留空时拒绝最近一条待处理请求。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         处理结果或错误原因。
@@ -642,7 +642,7 @@ async def exec_mc_rcon(
     Args:
         ev: 触发事件上下文，用于鉴权与解析目标服务器。
         command: 要执行的 Minecraft 服务端指令（不带服务器前缀）。
-        server_ref: 可选服务器 bot_id；不填时使用当前群默认服务器或当前 MC 服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群主服务器或当前 MC 服务器。
 
     Returns:
         指令执行输出或错误原因。

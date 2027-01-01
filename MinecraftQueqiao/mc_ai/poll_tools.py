@@ -44,14 +44,14 @@ async def upsert_scheduled_poll_tool(
     """新增或更新 Minecraft 服务器定时公告（需安装 MCAdapter 与群管理员权限）。
 
     Args:
-        ev: 触发事件上下文，用于解析当前群聊绑定的默认服务器。
+        ev: 触发事件上下文，用于解析当前群聊绑定的主服务器。
         name: 公告名称，同一服务器内唯一，重复名称会覆盖更新。
         schedule_rule: 调度规则，支持三种格式：
             1. 间隔秒数（10 到 2592000 的整数字符串，如 "3600" 表示每小时）；
             2. 标准 5 位 Cron 表达式（Asia/Shanghai 时区，0/7=周日，如 "0 20 * * *"）；
             3. Unix 时间戳（10 位秒级或 13 位毫秒级，一次性推送）。
         message: 要向服务器广播的公告正文。
-        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的默认服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的主服务器。
 
     Returns:
         操作结果说明文本或错误原因。
@@ -84,9 +84,9 @@ async def delete_scheduled_poll_tool(
     """删除 Minecraft 服务器定时公告（需安装 MCAdapter 与群管理员权限）。
 
     Args:
-        ev: 触发事件上下文，用于解析当前群聊绑定的默认服务器。
+        ev: 触发事件上下文，用于解析当前群聊绑定的主服务器。
         name: 要删除的公告名称。
-        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的默认服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的主服务器。
 
     Returns:
         操作结果说明文本或错误原因。
@@ -118,10 +118,10 @@ async def toggle_scheduled_poll_tool(
     """开启或关闭指定的 Minecraft 服务器定时公告（需安装 MCAdapter 与群管理员权限）。
 
     Args:
-        ev: 触发事件上下文，用于解析当前群聊绑定的默认服务器。
+        ev: 触发事件上下文，用于解析当前群聊绑定的主服务器。
         name: 目标公告名称。
         enabled: True 为开启，False 为关闭。
-        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的默认服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的主服务器。
 
     Returns:
         操作结果说明文本或错误原因。
@@ -152,8 +152,8 @@ async def list_scheduled_polls_tool(
     """查询 Minecraft 服务器当前已配置的全部定时公告列表（需安装 MCAdapter 与群管理员权限）。
 
     Args:
-        ev: 触发事件上下文，用于解析当前群聊绑定的默认服务器。
-        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的默认服务器。
+        ev: 触发事件上下文，用于解析当前群聊绑定的主服务器。
+        server_ref: 可选服务器 bot_id；不填时使用当前群绑定的主服务器。
 
     Returns:
         公告列表文本（含开关状态、调度规则与内容）或错误原因。

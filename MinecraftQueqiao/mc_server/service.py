@@ -45,7 +45,7 @@ async def format_server_list() -> str:
     if not servers:
         return "MCAdapter 暂无已配置服务器，请在 WebConsole「MCAdapter」插件配置页添加并应用。"
 
-    lines = ["已配置服务器（来源：MCAdapter）："]
+    lines = ["已配置服务器："]
     for item in servers:
         name_hint = f" | {item.server_name}" if item.server_name else ""
         lines.append(f"- {item.bot_id}{name_hint} [{item.mode}/{_format_adapter_state(item)}]")
@@ -90,7 +90,7 @@ async def bind_group_server(
         suffix = "（已设为默认）" if is_def else ""
         return f"本群已绑定服务器：{label}{suffix}", None
     if result.status == "updated":
-        return f"本群已将 {label} 设为默认服务器", None
+        return f"本群已将 {label} 设为主服务器", None
     return f"本群已绑定服务器：{label}", None
 
 
@@ -126,7 +126,7 @@ async def unbind_group_server(group_id: str, qq_bot_id: str, ref: str) -> tuple[
         next_default = await MCQQBind.get_default_for_group(group_id, qq_bot_id)
         if next_default is not None:
             next_label = _format_bot_label(next_default.server_bot_id, adapter_map)
-            msg = f"{msg}\n当前默认服务器：{next_label}"
+            msg = f"{msg}\n当前主服务器：{next_label}"
     return msg, None
 
 
@@ -142,7 +142,7 @@ async def set_default_group_server(group_id: str, qq_bot_id: str, ref: str) -> t
     label = format_server_label(server)
     if not updated:
         return None, f"本群尚未绑定服务器：{label}，请先使用 mc连接"
-    return f"已将本群默认服务器设为：{label}", None
+    return f"已将本群主服务器设为：{label}", None
 
 
 async def format_group_binds(group_id: str, qq_bot_id: str) -> str:

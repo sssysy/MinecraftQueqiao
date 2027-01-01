@@ -90,9 +90,9 @@ async def unbind_group_server_command(bot: Bot, ev: Event) -> None:
     await bot.send(err if err is not None else (msg or "操作完成"))
 
 
-@sv_mc_server.on_command("默认服务器", block=True)
+@sv_mc_server.on_command("切换主服务器", block=True)
 async def set_default_group_server_command(bot: Bot, ev: Event) -> None:
-    usage = "用法：mc默认服务器 <bot_id>"
+    usage = "用法：mc切换主服务器 <bot_id>"
     if not ev.group_id or is_known_mc_bot(ev.bot_id):
         await bot.send("该指令仅限群聊使用")
         return

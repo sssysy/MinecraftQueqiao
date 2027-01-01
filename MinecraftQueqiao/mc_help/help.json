@@ -146,9 +146,9 @@
         "need_admin": true
       },
       {
-        "name": "默认服务器",
+        "name": "切换主服务器",
         "desc": "",
-        "eg": "默认服务器",
+        "eg": "切换主服务器",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
@@ -207,18 +207,18 @@
         "need_admin": false
       },
       {
-        "name": "私聊",
+        "name": "发私聊",
         "desc": "",
-        "eg": "私聊",
+        "eg": "发私聊",
         "highlight": 6,
         "need_ck": false,
         "need_sk": false,
         "need_admin": false
       },
       {
-        "name": "广播",
+        "name": "发广播",
         "desc": "",
-        "eg": "广播",
+        "eg": "发广播",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
@@ -226,9 +226,9 @@
         "need_admin": true
       },
       {
-        "name": "动作栏",
+        "name": "发动作栏",
         "desc": "",
-        "eg": "动作栏",
+        "eg": "发动作栏",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,
@@ -236,9 +236,9 @@
         "need_admin": true
       },
       {
-        "name": "标题",
+        "name": "发标题",
         "desc": "",
-        "eg": "标题",
+        "eg": "发标题",
         "highlight": 1,
         "pm": 2,
         "need_ck": false,

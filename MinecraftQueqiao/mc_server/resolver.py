@@ -59,7 +59,7 @@ async def resolve_target_server(
         binds = await MCQQBind.get_by_group(group_id, qq_bot_id)
         if not binds:
             return None, "本群尚未绑定服务器，请先使用 mc连接 <bot_id>"
-        return None, "本群未设置默认服务器，请先使用 mc默认服务器 <bot_id>"
+        return None, "本群未设置主服务器，请先使用 mc切换主服务器 <bot_id>"
 
     servers, err = list_adapter_servers()
     if err is not None or servers is None:
@@ -69,4 +69,4 @@ async def resolve_target_server(
         if srv.bot_id == default_bind.server_bot_id:
             return _to_resolved(srv), None
 
-    return None, f"本群默认服务器未在 MCAdapter 配置：{default_bind.server_bot_id}，请检查配置或重新绑定"
+    return None, f"本群主服务器未在 MCAdapter 配置：{default_bind.server_bot_id}，请检查配置或重新绑定"
