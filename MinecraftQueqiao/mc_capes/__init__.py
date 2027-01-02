@@ -14,6 +14,7 @@ from .service import (
     format_cape_list,
     fetch_owned_capes,
     is_none_cape_name,
+    get_cape_texture_bytes,
 )
 from ..utils.ms_auth import get_user_mc_token
 from ..utils.arg_parse import parse_cmd_args
@@ -25,7 +26,7 @@ from ..utils.mojang_api import (
 from ..utils.user_select import extract_at_user_ids
 from ..mc_config.mc_config import get_bool_config
 from ..utils.database.user_bind import MCQQUserBind
-from ..utils.render.draw_my_capes import draw_my_capes_pil
+from ..utils.render.draw_my_capes import draw_my_capes_pil, draw_switch_cape_pil
 
 sv_mc_capes = SV("披风管理", priority=4)
 
@@ -142,6 +143,42 @@ async def my_capes_command(bot: Bot, ev: Event) -> None:
         await bot.send(format_cape_list(display_name, capes))
 
 
+@to_thread
+def _render_switch_cape(
+    display_name: str,
+    before_name: str,
+    after_name: str,
+    *,
+    before_cape_bytes: bytes | None,
+    after_cape_bytes: bytes | None,
+    avatar_bytes: bytes | None,
+    skin_bytes: bytes | None,
+    skin_variant: str,
+) -> bytes:
+    return draw_switch_cape_pil(
+        display_name,
+        before_name,
+        after_name,
+        before_cape_bytes=before_cape_bytes,
+        after_cape_bytes=after_cape_bytes,
+        avatar_bytes=avatar_bytes,
+        skin_bytes=skin_bytes,
+        skin_variant=skin_variant,
+    )
+
+
+async def _fetch_player_skin(player_uuid: str, player_name: str) -> tuple[bytes | None, str, bytes | None]:
+    bundle: tuple[bytes, str] | None = None
+    if player_uuid:
+        bundle = await fetch_skin_bundle_by_uuid(player_uuid)
+    elif player_name:
+        bundle = await fetch_skin_bundle(player_name)
+    if bundle is None:
+        return None, "classic", None
+    skin_bytes, skin_variant = bundle
+    return skin_bytes, skin_variant, render_front_face(skin_bytes)
+
+
 @sv_mc_capes.on_command(
     "切换披风",
     block=True,
@@ -179,11 +216,23 @@ async def switch_cape_command(bot: Bot, ev: Event) -> None:
 
     unequip = is_none_cape_name(cape_name)
     cape_id: str | None = None
+    matched: CapeItem | None = None
+    prev_cape: CapeItem | None = None
+    prev_known = False
+
+    capes, fetch_err = await fetch_owned_capes(mc_token, with_images=False)
+    if capes is not None:
+        prev_known = True
+        prev_cape = next((c for c in capes if c.is_active), None)
+    elif not unequip:
+        await bot.send(fetch_err or "切换披风失败")
+        return
+    else:
+        logger.warning(f"[鹊桥] 卸下披风前读取当前披风失败，完成后将降级文本回复: {fetch_err or 'unknown'}")
 
     if not unequip:
-        capes, err = await fetch_owned_capes(mc_token, with_images=False)
-        if err is not None or capes is None:
-            await bot.send(err or "切换披风失败")
+        if capes is None:
+            await bot.send("切换披风失败")
             return
         matched = match_cape(capes, cape_name)
         if matched is None:
@@ -201,4 +250,39 @@ async def switch_cape_command(bot: Bot, ev: Event) -> None:
         return
 
     logger.info(f"[鹊桥] 切换披风：user={ev.user_id} -> {display}")
-    await bot.send(f"已切换披风：{display}")
+    if not prev_known:
+        await bot.send(f"已切换披风：{display}")
+        return
+
+    bind = await MCQQUserBind.get_by_user_id(ev.user_id)
+    player_name = bind.player_name if bind is not None and bind.player_name else ""
+    player_uuid = bind.player_uuid if bind is not None and bind.player_uuid else ""
+    skin_bytes, skin_variant, avatar_bytes = await _fetch_player_skin(player_uuid, player_name)
+
+    before_name = prev_cape.display_name if prev_cape is not None else "无"
+    before_cape_bytes: bytes | None = None
+    if prev_cape is not None:
+        before_cape_bytes = await get_cape_texture_bytes(prev_cape.alias, prev_cape.texture_url)
+
+    after_cape_bytes: bytes | None = None
+    if matched is not None:
+        if prev_cape is not None and prev_cape.cape_id == matched.cape_id:
+            after_cape_bytes = before_cape_bytes
+        else:
+            after_cape_bytes = await get_cape_texture_bytes(matched.alias, matched.texture_url)
+
+    try:
+        img_bytes = await _render_switch_cape(
+            player_name or ev.user_id,
+            before_name,
+            display,
+            before_cape_bytes=before_cape_bytes,
+            after_cape_bytes=after_cape_bytes,
+            avatar_bytes=avatar_bytes,
+            skin_bytes=skin_bytes,
+            skin_variant=skin_variant,
+        )
+        await bot.send(img_bytes)
+    except (OSError, ValueError) as exc:
+        logger.warning(f"[鹊桥] 渲染披风切换卡片失败，降级输出文本: {type(exc).__name__}")
+        await bot.send(f"已切换披风：{display}")

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
 from gsuid_core.logger import logger
 
-from .draw_skin_3d import render_skin_3d
+from .draw_skin_3d import render_skin_3d, render_skin_back_3d
 
 _RENDER_DIR = Path(__file__).parent
 _FONT_PATH = _RENDER_DIR.parent / "fonts" / "mc-unicode-font.otf"
@@ -451,6 +451,266 @@ def draw_my_capes_pil(
     for text, color in parts:
         draw.text((cx, text_y), text, font=f_footer, fill=color)
         cx += _tw(draw, text, f_footer)
+
+    buf = BytesIO()
+    canvas.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _draw_card_header(
+    canvas: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    card_w: int,
+    profile_h: int,
+    name_lines: list[str],
+    name_line_h: int,
+    subtitle: str,
+    avatar_bytes: bytes | None,
+    f_name: ImageFont.FreeTypeFont,
+    f_sub: ImageFont.FreeTypeFont,
+) -> None:
+    bar_y = _BORDER
+    draw.rectangle(
+        (_BORDER, bar_y, card_w - _BORDER - 1, bar_y + profile_h - 1),
+        fill=_BG_BAR + (255,),
+    )
+    draw.rectangle(
+        (_BORDER, bar_y + profile_h, card_w - _BORDER - 1, bar_y + profile_h + _GREEN_H - 1),
+        fill=_GREEN_LINE + (255,),
+    )
+
+    ax = _BORDER + _PROF_PAD_X
+    ay = bar_y + (profile_h - _AVATAR) // 2
+    av: Image.Image
+    if avatar_bytes is not None:
+        try:
+            with Image.open(BytesIO(avatar_bytes)) as opened:
+                av = opened.convert("RGBA")
+        except (UnidentifiedImageError, OSError, ValueError):
+            av = _load_rgba(_DEFAULT_AVATAR_PNG)
+    else:
+        av = _load_rgba(_DEFAULT_AVATAR_PNG)
+    av = av.resize((_AVATAR, _AVATAR), Image.Resampling.NEAREST)
+    canvas.paste(av, (ax, ay), av.split()[3])
+
+    tx = ax + _AVATAR + _GAP_PROFILE
+    total_name_h = name_line_h * len(name_lines) + int(_FS_SUB * 1.2) + 4 * _SCALE
+    ty = bar_y + (profile_h - total_name_h) // 2
+    for i, line in enumerate(name_lines):
+        _draw_text(
+            draw,
+            (tx, ty + i * name_line_h),
+            line,
+            f_name,
+            _C_WHITE,
+            ls=_NAME_LS,
+            bold=True,
+        )
+    draw.text(
+        (tx, ty + name_line_h * len(name_lines) + 4 * _SCALE),
+        subtitle,
+        font=f_sub,
+        fill=_C_GRAY,
+    )
+
+    logo = _load_rgba(_MCLOGO_PNG)
+    logo_w = int(_LOGO_H * logo.width / logo.height)
+    logo = logo.resize((logo_w, _LOGO_H), Image.Resampling.LANCZOS)
+    canvas.paste(
+        logo,
+        (card_w - _BORDER - _PROF_PAD_X - logo_w, bar_y + (profile_h - _LOGO_H) // 2),
+        logo.split()[3],
+    )
+
+
+def _draw_card_footer(
+    draw: ImageDraw.ImageDraw,
+    card_w: int,
+    card_h: int,
+    fy: int,
+    f_footer: ImageFont.FreeTypeFont,
+) -> None:
+    draw.rectangle(
+        (_BORDER, fy, card_w - _BORDER - 1, fy + _FOOTER_BORDER - 1),
+        fill=_BORDER_FOOTER + (255,),
+    )
+    draw.rectangle(
+        (_BORDER, fy + _FOOTER_BORDER, card_w - _BORDER - 1, card_h - _BORDER - 1),
+        fill=_BG_FOOTER + (255,),
+    )
+    text_y = fy + _FOOTER_BORDER + _FOOTER_PAD_Y
+    parts = [
+        ("Create by ", _C_FOOTER),
+        ("GsCore", _C_WHITE),
+        (" & Power by ", _C_FOOTER),
+        ("MinecraftQueqiao", _C_WHITE),
+    ]
+    line_w = sum(_tw(draw, text, f_footer) for text, _color in parts)
+    cx = (card_w - line_w) // 2
+    for text, color in parts:
+        draw.text((cx, text_y), text, font=f_footer, fill=color)
+        cx += _tw(draw, text, f_footer)
+
+
+def _draw_pixel_arrow(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    cy: int,
+    color: tuple[int, int, int],
+) -> None:
+    rows = (
+        "      #    ",
+        "      ##   ",
+        "#########  ",
+        "########## ",
+        "#########  ",
+        "      ##   ",
+        "      #    ",
+    )
+    px = 2 * _SCALE
+    x0 = cx - (len(rows[0]) * px) // 2
+    y0 = cy - (len(rows) * px) // 2
+    sh = _shadow_color(color)
+    for ry, row in enumerate(rows):
+        for rx, ch in enumerate(row):
+            if ch == "#":
+                bx, by = x0 + rx * px, y0 + ry * px
+                draw.rectangle(
+                    (bx + _SCALE, by + _SCALE, bx + px - 1 + _SCALE, by + px - 1 + _SCALE),
+                    fill=sh + (255,),
+                )
+    for ry, row in enumerate(rows):
+        for rx, ch in enumerate(row):
+            if ch == "#":
+                bx, by = x0 + rx * px, y0 + ry * px
+                draw.rectangle((bx, by, bx + px - 1, by + px - 1), fill=color + (255,))
+
+
+def draw_switch_cape_pil(
+    player_name: str,
+    before_name: str,
+    after_name: str,
+    *,
+    before_cape_bytes: bytes | None = None,
+    after_cape_bytes: bytes | None = None,
+    avatar_bytes: bytes | None = None,
+    skin_bytes: bytes | None = None,
+    skin_variant: str = "classic",
+    yaw_deg: float = 218.0,
+    pitch_deg: float = 10.0,
+) -> bytes:
+    """绘制「披风切换」对比卡片（头部/页脚复用我的披风，主体背面斜视双角色）。"""
+    measure = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    f_name = _font(_FS_NAME)
+    f_sub = _font(_FS_SUB)
+    f_banner = _font(16 * _SCALE)
+    f_footer = _font(_FS_FOOTER)
+
+    display_name = (player_name or "Steve").strip() or "Steve"
+    name_lines = _wrap_text(measure, display_name, f_name, 300 * _SCALE)
+    name_line_h = int(_FS_NAME * 1.2)
+    profile_h = _PROF_PAD_Y * 2 + max(
+        _AVATAR,
+        name_line_h * len(name_lines) + int(_FS_SUB * 1.2) + 4 * _SCALE,
+    )
+
+    panel_w = 276 * _SCALE
+    arrow_w = 64 * _SCALE
+    content_w = panel_w * 2 + arrow_w
+    card_w = _BORDER * 2 + content_w
+
+    skin_w = 216 * _SCALE
+    skin_h = 330 * _SCALE
+    body_h = 20 * _SCALE + skin_h + 20 * _SCALE
+
+    banner_text = f"披风切换成功：{before_name} -> {after_name}"
+    banner_pad_x = 20 * _SCALE
+    banner_pad_y = 14 * _SCALE
+    banner_lines = _wrap_text(measure, banner_text, f_banner, content_w - banner_pad_x * 2)
+    banner_lh = int(16 * _SCALE * 1.35)
+    banner_h = banner_pad_y * 2 + banner_lh * max(1, len(banner_lines))
+
+    footer_text = "Create by GsCore & Power by MinecraftQueqiao"
+    footer_lines = _wrap_text(measure, footer_text, f_footer, content_w - _FOOTER_PAD_X * 2)
+    footer_h = _FOOTER_BORDER + _FOOTER_PAD_Y * 2 + int(_FS_FOOTER * 1.2) * max(1, len(footer_lines))
+
+    card_h = _BORDER * 2 + profile_h + _GREEN_H + body_h + banner_h + footer_h
+    canvas = Image.new("RGBA", (card_w, int(card_h)), _BG_CARD + (255,))
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, 0, card_w - 1, card_h - 1), outline=_BORDER_CARD + (255,), width=_BORDER)
+
+    _draw_card_header(
+        canvas,
+        draw,
+        card_w,
+        profile_h,
+        name_lines,
+        name_line_h,
+        "披风切换",
+        avatar_bytes,
+        f_name,
+        f_sub,
+    )
+
+    body_top = _BORDER + profile_h + _GREEN_H
+    draw.rectangle(
+        (_BORDER, body_top, card_w - _BORDER - 1, body_top + body_h - 1),
+        fill=_BG_SKIN_PANEL + (255,),
+    )
+    _draw_pixel_arrow(draw, _BORDER + panel_w + arrow_w // 2, body_top + body_h // 2, _C_ACTIVE_CN)
+
+    if skin_bytes is not None:
+        for px0, cape_bytes in (
+            (_BORDER, before_cape_bytes),
+            (_BORDER + panel_w + arrow_w, after_cape_bytes),
+        ):
+            try:
+                model = render_skin_back_3d(
+                    skin_bytes,
+                    variant=skin_variant,
+                    cape_bytes=cape_bytes,
+                    width=skin_w,
+                    height=skin_h,
+                    yaw_deg=yaw_deg,
+                    pitch_deg=pitch_deg,
+                )
+            except (UnidentifiedImageError, OSError, ValueError) as exc:
+                logger.warning(f"[鹊桥] 渲染切换披风背面皮肤失败，该侧留空: {type(exc).__name__}")
+                continue
+            sx = (panel_w - model.width) // 2
+            sy = (body_h - model.height) // 2
+            bbox = model.getbbox()
+            foot_bottom = sy + (bbox[3] if bbox is not None else model.height)
+            sh_w = int(model.width * 0.56)
+            sh_h = 13 * _SCALE
+            sh_x0 = (panel_w - sh_w) // 2
+            sh_y0 = foot_bottom - sh_h // 2 - 2 * _SCALE
+            shadow_layer = Image.new("RGBA", (panel_w, body_h), (0, 0, 0, 0))
+            ImageDraw.Draw(shadow_layer).ellipse(
+                (sh_x0, sh_y0, sh_x0 + sh_w, sh_y0 + sh_h),
+                fill=(0, 0, 0, 105),
+            )
+            canvas.alpha_composite(shadow_layer, (px0, body_top))
+            canvas.alpha_composite(model, (px0 + sx, body_top + sy))
+
+    banner_y = body_top + body_h
+    draw.rectangle((_BORDER, banner_y, card_w - _BORDER - 1, banner_y + banner_h - 1), fill=_GREEN_LINE + (255,))
+    draw.rectangle((_BORDER, banner_y, card_w - _BORDER - 1, banner_y + _SCALE - 1), fill=(82, 165, 53, 255))
+    draw.rectangle(
+        (_BORDER, banner_y + banner_h - _SCALE, card_w - _BORDER - 1, banner_y + banner_h - 1), fill=(42, 99, 28, 255)
+    )
+
+    ty_b = banner_y + (banner_h - banner_lh * len(banner_lines)) // 2
+    for i, line in enumerate(banner_lines):
+        box = draw.textbbox((0, 0), line, font=f_banner)
+        lw = int(box[2] - box[0])
+        lh_actual = int(box[3] - box[1])
+        bx = _BORDER + (content_w - lw) // 2 - int(box[0])
+        by = ty_b + i * banner_lh + (banner_lh - lh_actual) // 2 - int(box[1])
+        draw.text((bx + _SCALE, by + _SCALE), line, font=f_banner, fill=(24, 62, 16))
+        draw.text((bx, by), line, font=f_banner, fill=_C_WHITE)
+
+    _draw_card_footer(draw, card_w, int(card_h), banner_y + banner_h, f_footer)
 
     buf = BytesIO()
     canvas.save(buf, format="PNG")

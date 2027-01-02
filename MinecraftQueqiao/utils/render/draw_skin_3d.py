@@ -12,6 +12,7 @@ from gsuid_core.logger import logger
 Vec3: TypeAlias = tuple[float, float, float]
 Vec2: TypeAlias = tuple[float, float]
 UvBox: TypeAlias = tuple[int, int, int, int]
+_DrawItem: TypeAlias = tuple[float, int, Image.Image, "_FaceDef", float, bool]
 
 
 @dataclass(frozen=True)
@@ -441,6 +442,231 @@ def render_skin_3d(
                 if _transform_point(face.normal, yaw, pitch)[2] > 1e-4:
                     tex = part.texture.crop(face.uv)
                     _paste_face(canvas, tex, face, face.shade, yaw, pitch, scale, origin_x, origin_y)
+
+    return canvas.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def _camera_shade(normal_world: Vec3, yaw: float, pitch: float) -> float:
+    nx, ny, nz = _transform_point(normal_world, yaw, pitch)
+    dot = nx * -0.32 + ny * 0.45 + nz * 0.83
+    return max(0.62, min(1.0, 0.72 + 0.30 * dot))
+
+
+def _build_back_cape_faces(cape_bytes: bytes) -> tuple[Image.Image, list[_FaceDef]] | None:
+    try:
+        with Image.open(BytesIO(cape_bytes)) as opened:
+            cape_img = opened.convert("RGBA")
+    except (OSError, ValueError) as exc:
+        logger.warning(f"[鹊桥] 披风贴图解码失败，跳过立体披风叠加: {type(exc).__name__}")
+        return None
+
+    cs = max(1, cape_img.width // 64)
+    if cape_img.width != 64 * cs or cape_img.height < 32 * cs:
+        cape_img = cape_img.resize((64, 32), Image.Resampling.NEAREST)
+        cs = 1
+
+    # 披风整体严格位于躯干/四肢外层 (z>=-2.25) 后方，背面视角下不会被袖子遮挡
+    raw_faces = _box_faces(
+        0.0,
+        15.5,
+        -2.82,
+        10.0,
+        16.0,
+        1.0,
+        0,
+        0,
+        10 * cs,
+        16 * cs,
+        1 * cs,
+        tilt_x=math.radians(8.0),
+        pivot=(0.0, 23.5, -2.32),
+    )
+    cape_faces: list[_FaceDef] = []
+    for f in raw_faces:
+        uv = f.uv
+        if f.name == "back":
+            uv = (1 * cs, 1 * cs, 11 * cs, 17 * cs)
+        elif f.name == "front":
+            uv = (12 * cs, 1 * cs, 22 * cs, 17 * cs)
+        elif f.name == "left":
+            uv = (0, 1 * cs, 1 * cs, 17 * cs)
+        elif f.name == "right":
+            uv = (11 * cs, 1 * cs, 12 * cs, 17 * cs)
+        elif f.name == "top":
+            uv = (1 * cs, 0, 11 * cs, 1 * cs)
+        elif f.name == "bottom":
+            uv = (11 * cs, 0, 21 * cs, 1 * cs)
+        cape_faces.append(
+            _FaceDef(
+                name=f.name,
+                uv=uv,
+                tl=f.tl,
+                tr=f.tr,
+                bl=f.bl,
+                br=f.br,
+                normal=f.normal,
+                shade=f.shade,
+            )
+        )
+    return cape_img, cape_faces
+
+
+def render_skin_back_3d(
+    skin_bytes: bytes,
+    *,
+    variant: str = "classic",
+    cape_bytes: bytes | None = None,
+    width: int = 432,
+    height: int = 660,
+    yaw_deg: float = 218.0,
+    pitch_deg: float = 10.0,
+) -> Image.Image:
+    """渲染背面斜视立体皮肤（身体→披风→头部层级），返回 RGBA Image。"""
+    ss = 2
+    cw, ch = width * ss, height * ss
+    canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+
+    with Image.open(BytesIO(skin_bytes)) as opened:
+        skin = opened.convert("RGBA")
+    if skin.width < 64 or skin.height < 32:
+        raise ValueError(f"皮肤尺寸无效: {skin.size[0]}x{skin.size[1]}")
+
+    legacy = skin.height < 64
+    arm_w = 3 if variant == "slim" else 4
+    yaw = math.radians(yaw_deg)
+    pitch = math.radians(pitch_deg)
+
+    # 预留披风后倾空间，防止底部或侧边被裁切
+    bounds: list[Vec3] = [
+        (-8.25, 0.0, -5.5),
+        (8.25, 0.0, -5.5),
+        (-8.25, 32.5, 4.5),
+        (8.25, 32.5, 4.5),
+        (-8.25, 0.0, 4.5),
+        (8.25, 32.5, -5.5),
+        (-5.5, 32.5, -5.5),
+        (5.5, 7.0, -5.5),
+    ]
+    xs = [_transform_point(p, yaw, pitch)[0] for p in bounds]
+    ys = [_transform_point(p, yaw, pitch)[1] for p in bounds]
+    span_x = max(xs) - min(xs)
+    span_y = max(ys) - min(ys)
+    scale = min((cw * 0.88) / span_x, (ch * 0.90) / span_y)
+    mid_x = (min(xs) + max(xs)) * 0.5
+    mid_y = (min(ys) + max(ys)) * 0.5
+    origin_x = cw * 0.5 - mid_x * scale
+    origin_y = ch * 0.5 + mid_y * scale
+
+    body_queue: list[_DrawItem] = []
+    head_queue: list[_DrawItem] = []
+
+    def queue_part(
+        target_queue: list[_DrawItem],
+        center: Vec3,
+        size: tuple[float, float, float],
+        base_uv: tuple[int, int],
+        outer_uv: tuple[int, int] | None,
+        inflate: float,
+        *,
+        mirror_faces: bool = False,
+    ) -> None:
+        w, h, d = size
+        uv_w, uv_h, uv_d = int(w), int(h), int(d)
+        cx, cy, cz = center
+        inner = _box_faces(cx, cy, cz, w, h, d, base_uv[0], base_uv[1], uv_w, uv_h, uv_d)
+        if mirror_faces:
+            inner = _mirror_face_uvs(inner)
+        if outer_uv is not None:
+            outer = _box_faces(
+                cx,
+                cy,
+                cz,
+                w,
+                h,
+                d,
+                outer_uv[0],
+                outer_uv[1],
+                uv_w,
+                uv_h,
+                uv_d,
+                inflate=inflate,
+            )
+            for face in outer:
+                if _transform_point(face.normal, yaw, pitch)[2] < -1e-4:
+                    fc = tuple((face.tl[i] + face.tr[i] + face.bl[i] + face.br[i]) * 0.25 for i in range(3))
+                    fz = _transform_point((fc[0], fc[1], fc[2]), yaw, pitch)[2] - 0.15
+                    target_queue.append((fz, 0, skin, face, _camera_shade(face.normal, yaw, pitch) * 0.85, False))
+        for face in inner:
+            if _transform_point(face.normal, yaw, pitch)[2] > 1e-4:
+                fc = tuple((face.tl[i] + face.tr[i] + face.bl[i] + face.br[i]) * 0.25 for i in range(3))
+                fz = _transform_point((fc[0], fc[1], fc[2]), yaw, pitch)[2]
+                target_queue.append((fz, 1, skin, face, _camera_shade(face.normal, yaw, pitch), mirror_faces))
+        if outer_uv is not None:
+            for face in outer:
+                if _transform_point(face.normal, yaw, pitch)[2] > 1e-4:
+                    fc = tuple((face.tl[i] + face.tr[i] + face.bl[i] + face.br[i]) * 0.25 for i in range(3))
+                    fz = _transform_point((fc[0], fc[1], fc[2]), yaw, pitch)[2] + 0.08
+                    target_queue.append((fz, 2, skin, face, _camera_shade(face.normal, yaw, pitch), False))
+
+    def flush_queue(queue: list[_DrawItem]) -> None:
+        queue.sort(key=lambda item: (item[0], item[1]))
+        for _z, _order, src, face, shade, flip in queue:
+            tex = src.crop(face.uv)
+            if flip:
+                tex = tex.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            _paste_face(canvas, tex, face, shade, yaw, pitch, scale, origin_x, origin_y)
+
+    queue_part(
+        body_queue,
+        (2.0, 6.0, 0.0),
+        (4.0, 12.0, 4.0),
+        (0, 16) if legacy else (16, 48),
+        None if legacy else (0, 48),
+        0.25,
+        mirror_faces=legacy,
+    )
+    queue_part(body_queue, (-2.0, 6.0, 0.0), (4.0, 12.0, 4.0), (0, 16), None if legacy else (0, 32), 0.25)
+    queue_part(body_queue, (0.0, 18.0, 0.0), (8.0, 12.0, 4.0), (16, 16), None if legacy else (16, 32), 0.25)
+    queue_part(
+        body_queue,
+        (4.0 + arm_w / 2.0, 18.0, 0.0),
+        (float(arm_w), 12.0, 4.0),
+        (40, 16) if legacy else (32, 48),
+        None if legacy else (48, 48),
+        0.25,
+        mirror_faces=legacy,
+    )
+    queue_part(
+        body_queue,
+        (-4.0 - arm_w / 2.0, 18.0, 0.0),
+        (float(arm_w), 12.0, 4.0),
+        (40, 16),
+        None if legacy else (40, 32),
+        0.25,
+    )
+    queue_part(head_queue, (0.0, 28.0, 0.0), (8.0, 8.0, 8.0), (0, 0), (32, 0), 0.50)
+
+    flush_queue(body_queue)
+
+    if cape_bytes is not None:
+        built = _build_back_cape_faces(cape_bytes)
+        if built is not None:
+            cape_img, cape_faces = built
+            cape_queue: list[_DrawItem] = []
+            for face in cape_faces:
+                if _transform_point(face.normal, yaw, pitch)[2] > 1e-4:
+                    fc = tuple((face.tl[i] + face.tr[i] + face.bl[i] + face.br[i]) * 0.25 for i in range(3))
+                    fz = _transform_point((fc[0], fc[1], fc[2]), yaw, pitch)[2]
+                    if face.name == "back":
+                        shade = 0.96
+                    elif face.name in ("left", "right"):
+                        shade = 0.78
+                    else:
+                        shade = _camera_shade(face.normal, yaw, pitch)
+                    cape_queue.append((fz, 0, cape_img, face, shade, False))
+            flush_queue(cape_queue)
+
+    flush_queue(head_queue)
 
     return canvas.resize((width, height), Image.Resampling.LANCZOS)
 
